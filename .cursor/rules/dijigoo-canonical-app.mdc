@@ -1,0 +1,58 @@
+---
+description: Dijigoo saha uygulamasının tek doğru dalı/klasörü — eski tabanı asla varsayılan sayma
+alwaysApply: true
+---
+
+# Dijigoo — doğru uygulama
+
+## Kanonik saha app (tek doğru)
+
+- Klasör: `/Users/macbookpro/Developer/Dijigoo-v11`
+- Dal: `feat/dijigoo-v11-giris` (DOA için sonra `feat/doa-saha` — yalnız kullanıcı onayıyla)
+- Sürüm: `apps/mobile/pubspec.yaml` → **1.1.x** (canlı: 1.1.4+2009, commit `c73147a`)
+
+`uygulama.dijigoo.com` ve Firebase APK bu v11 kodundan derlenir. “Okutman gereken N gönderi”, “Sesle söyle”, kaydırarak sekme — hepsi v11’de. Canlıda görülen bir şeyi düzeltmek için de v11’de çalış.
+
+## Yasak / eski taban
+
+- `/Users/macbookpro/Desktop/Dijigo` + `feat/dijigoo-marka-eski-taban` + **1.0.x** = eski taban (14 Kasım’dan beri geliştirilmiyor, canlı değil).
+- Bu klasöre **hiçbir şey yazma**: kod, belge, kural, build. Okuma yalnız kullanıcı isterse.
+- Dosyayı iki klasöre birden kopyalama. Tek yer: v11.
+- Eski tabandaki DOA (`879bc9a`) yalnız yedek; kullanılmayacak.
+
+## Her işe başlamadan önce (zorunlu)
+
+```bash
+pwd
+git rev-parse --abbrev-ref HEAD
+grep '^version:' apps/mobile/pubspec.yaml
+```
+
+Beklenen: `Developer/Dijigoo-v11` | `feat/dijigoo-v11-giris` (veya onaylı `feat/doa-saha`) | `1.1.x`.
+
+Biri bile farklıysa: **dur**, dosyaya yazma, kullanıcıya söyle. Mümkünse `move_agent_to_root` ile v11’e geç.
+
+## Yerel çalıştırma
+
+```bash
+cd /Users/macbookpro/Developer/Dijigoo-v11/apps/mobile
+flutter run -d web-server --web-port 8090
+```
+
+Sürüm kontrolü: `http://localhost:8090/version.json` → **1.1.4**.  
+Yerel demo (`kurye@dijigoo.test` / demo) canlı demo verisini göstermez; ekran farkı çoğunlukla veri, uygulama değil.
+
+## Commit / DOA
+
+- Kullanıcı açıkça istemeden commit ve push yok. Önce birlikte test, onaydan sonra commit.
+- DOA: v11’de, onaylanınca `feat/doa-saha`. O dal açılana kadar mevcut DOA değişikliklerine commit dokunma.
+
+## Kısa kontrol
+
+```bash
+# ✅ doğru
+# .../Developer/Dijigoo-v11  |  feat/dijigoo-v11-giris  |  1.1.x
+
+# ❌ yanlış — geliştirme yok
+# .../Desktop/Dijigo  |  feat/dijigoo-marka-eski-taban  |  1.0.x
+```

@@ -11,6 +11,7 @@ import 'screens/permissions_screen.dart';
 import 'screens/shell_screen.dart';
 import 'screens/shift_screen.dart';
 import 'screens/splash_screen.dart';
+import 'doa/doa_shell.dart';
 import 'screens/sube_shell_screen.dart';
 import 'session.dart';
 import 'theme.dart';
@@ -41,14 +42,18 @@ class DijigooApp extends ConsumerWidget {
         ),
       );
     }
+    final doaOnly = ref.watch(sessionProvider.select((s) => s.doaOnly));
     final page = switch (phase) {
       AppPhase.onboard => const OnboardScreen(),
       AppPhase.splash => const SplashScreen(),
       AppPhase.activation => const ActivationScreen(),
       AppPhase.permissions => const PermissionsScreen(),
-      AppPhase.shift => const ShiftScreen(),
-      AppPhase.main => const ShellScreen(),
+      AppPhase.shift =>
+        doaOnly ? const DoaShellScreen(root: true) : const ShiftScreen(),
+      AppPhase.main =>
+        doaOnly ? const DoaShellScreen(root: true) : const ShellScreen(),
       AppPhase.subeMain => const SubeShellScreen(),
+      AppPhase.doaMain => const DoaShellScreen(root: true),
     };
     return L10nScope(
       l10n: l10n,

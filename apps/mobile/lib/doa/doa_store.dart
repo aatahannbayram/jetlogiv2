@@ -1,0 +1,161 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../scan.dart';
+import 'doa_models.dart';
+
+/// DOA taslakları kurye kuyruğundan ayrı durur. Native'de tek JSON dosyası,
+/// testte ve tarayıcıda bellek.
+class DoaStore {
+  DoaStore({this.memoryOnly = false});
+
+  final bool memoryOnly;
+  final List<DoaDraft> drafts = [];
+  bool _loaded = false;
+
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    if (memoryOnly || inWidgetTest || kIsWeb) return;
+    try {
+      final file = await _file();
+      if (!await file.exists()) return;
+      final raw = jsonDecode(await file.readAsString());
+      if (raw is! List) return;
+      drafts
+        ..clear()
+        ..addAll(
+          raw.whereType<Map>().map(
+            (e) => _draftFromJson(e.cast<String, Object?>()),
+          ),
+        );
+    } catch (_) {}
+  }
+
+  Future<void> save(DoaDraft draft) async {
+    final i = drafts.indexWhere((d) => d.clientId == draft.clientId);
+    if (i >= 0) {
+      drafts[i] = draft;
+    } else {
+      drafts.add(draft);
+    }
+    await _flush();
+  }
+
+  Future<void> remove(String clientId) async {
+    drafts.removeWhere((d) => d.clientId == clientId);
+    await _flush();
+  }
+
+  Future<void> _flush() async {
+    if (memoryOnly || inWidgetTest || kIsWeb) return;
+    try {
+      final file = await _file();
+      await file.writeAsString(jsonEncode(drafts.map(_draftToJson).toList()));
+    } catch (_) {}
+  }
+
+  Future<File> _file() async {
+    final dir = await getApplicationSupportDirectory();
+    return File('${dir.path}/doa_drafts.json');
+  }
+}
+
+Map<String, Object?> _draftToJson(DoaDraft d) => {
+  'clientId': d.clientId,
+  'firmType': d.firmType?.name,
+  'businessType': d.businessType,
+  'businessTypeCode': d.businessTypeCode,
+  'cityId': d.cityId,
+  'districtId': d.districtId,
+  'neighborhoodId': d.neighborhoodId,
+  'remoteId': d.remoteId,
+  'shipmentId': d.shipmentId,
+  'dataVersion': d.dataVersion,
+  'signName': d.signName,
+  'legalName': d.legalName,
+  'taxIdType': d.taxIdType?.name,
+  'taxId': d.taxId,
+  'siteKind': d.siteKind?.name,
+  'branchName': d.branchName,
+  'city': d.city,
+  'district': d.district,
+  'neighborhood': d.neighborhood,
+  'line': d.line,
+  'postalCode': d.postalCode,
+  'street': d.street,
+  'door': d.door,
+  'unit': d.unit,
+  'lat': d.lat,
+  'lng': d.lng,
+  'firstName': d.firstName,
+  'lastName': d.lastName,
+  'mobile': d.mobile,
+  'workPhone': d.workPhone,
+  'email': d.email,
+  'files': {for (final e in d.files.entries) e.key.name: e.value.path},
+  'extras': [for (final e in d.extras) e.path],
+};
+
+DoaDraft _draftFromJson(Map<String, Object?> json) {
+  final files = <DoaSlot, DoaAsset>{};
+  final rawFiles = json['files'];
+  if (rawFiles is Map) {
+    for (final entry in rawFiles.entries) {
+      final slot = DoaSlot.values.where((s) => s.name == entry.key).firstOrNull;
+      if (slot == null || entry.value is! String) continue;
+      files[slot] = DoaAsset(path: entry.value as String);
+    }
+  }
+  final extras = <DoaAsset>[];
+  final rawExtras = json['extras'];
+  if (rawExtras is List) {
+    for (final item in rawExtras) {
+      if (item is String) extras.add(DoaAsset(path: item));
+    }
+  }
+  return DoaDraft(
+    clientId: json['clientId'] as String?,
+    firmType: DoaFirmType.values
+        .where((v) => v.name == json['firmType'])
+        .firstOrNull,
+    businessType: json['businessType'] as String?,
+    businessTypeCode: json['businessTypeCode'] as String?,
+    cityId: (json['cityId'] as num?)?.toInt(),
+    districtId: (json['districtId'] as num?)?.toInt(),
+    neighborhoodId: (json['neighborhoodId'] as num?)?.toInt(),
+    remoteId: json['remoteId'] as String?,
+    shipmentId: json['shipmentId'] as String?,
+    dataVersion: (json['dataVersion'] as num?)?.toInt(),
+    signName: json['signName'] as String? ?? '',
+    legalName: json['legalName'] as String? ?? '',
+    taxIdType: DoaTaxIdType.values
+        .where((v) => v.name == json['taxIdType'])
+        .firstOrNull,
+    taxId: json['taxId'] as String? ?? '',
+    siteKind: DoaSiteKind.values
+        .where((v) => v.name == json['siteKind'])
+        .firstOrNull,
+    branchName: json['branchName'] as String? ?? '',
+    city: json['city'] as String? ?? '',
+    district: json['district'] as String? ?? '',
+    neighborhood: json['neighborhood'] as String? ?? '',
+    line: json['line'] as String? ?? '',
+    postalCode: json['postalCode'] as String? ?? '',
+    street: json['street'] as String? ?? '',
+    door: json['door'] as String? ?? '',
+    unit: json['unit'] as String? ?? '',
+    lat: (json['lat'] as num?)?.toDouble(),
+    lng: (json['lng'] as num?)?.toDouble(),
+    firstName: json['firstName'] as String? ?? '',
+    lastName: json['lastName'] as String? ?? '',
+    mobile: json['mobile'] as String? ?? '',
+    workPhone: json['workPhone'] as String? ?? '',
+    email: json['email'] as String? ?? '',
+    files: files,
+    extras: extras,
+  );
+}

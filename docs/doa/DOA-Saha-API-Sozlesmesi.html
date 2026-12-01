@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Dijigoo · DOA Saha API Sözleşmesi</title>
+<style>
+  @font-face {
+    font-family: Manrope;
+    src: url("../../apps/mobile/assets/fonts/Manrope.ttf") format("truetype");
+    font-weight: 200 800;
+    font-style: normal;
+    font-display: block;
+  }
+  @font-face {
+    font-family: "IBM Plex Mono";
+    src: url("../../apps/mobile/assets/fonts/IBMPlexMono-Medium.ttf") format("truetype");
+    font-weight: 500;
+    font-style: normal;
+  }
+
+  :root {
+    --navy: #01061f;
+    --blue: #2563ff;
+    --ink: #161b2e;
+    --muted: #5c6578;
+    --line: #e4e7f0;
+    --wash: #f4f6fb;
+    --soft: #eef2ff;
+  }
+
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Manrope, "Helvetica Neue", sans-serif;
+    color: var(--ink);
+    font-size: 10.5pt;
+    line-height: 1.5;
+    background: white;
+  }
+
+  @page {
+    size: A4;
+    margin: 12mm 14mm 14mm;
+  }
+
+  table.sheet { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  td.frame { padding: 0; }
+
+  header.bar {
+    height: 16mm;
+    margin: 0 0 8mm;
+    background: var(--navy);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6mm;
+  }
+  header.bar img { height: 7.2mm; width: auto; display: block; }
+  header.bar .meta {
+    color: rgba(255,255,255,.82);
+    font-size: 8pt;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  footer.bar {
+    height: 9mm;
+    margin-top: 6mm;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 0.4pt solid var(--line);
+    color: var(--muted);
+    font-size: 8pt;
+  }
+  footer.bar .num { color: var(--navy); font-weight: 700; min-width: 12px; text-align: right; }
+
+  h1 {
+    font-size: 26pt;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    font-weight: 700;
+    margin: 2px 0 8px;
+    color: var(--navy);
+  }
+  h2 {
+    font-size: 14pt;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    color: var(--navy);
+    margin: 20px 0 8px;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  p { margin: 0 0 8px; }
+  .kicker {
+    color: var(--blue);
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    margin: 0 0 8px;
+  }
+  .lede { font-size: 12pt; line-height: 1.45; color: #2a3148; max-width: 46em; }
+  .byline { margin: 0 0 12px; color: var(--muted); font-size: 10pt; }
+  .byline strong { color: var(--navy); font-weight: 700; }
+
+  .row { display: flex; gap: 10px; margin: 14px 0 4px; }
+  .card {
+    flex: 1;
+    background: var(--wash);
+    border-radius: 12px;
+    padding: 12px 14px 10px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .card strong { display: block; color: var(--navy); font-size: 10.5pt; margin-bottom: 3px; }
+  .card span { color: var(--muted); font-size: 9pt; line-height: 1.4; display: block; }
+  .card em { font-style: normal; color: var(--blue); font-weight: 700; font-size: 8pt; letter-spacing: .08em; text-transform: uppercase; }
+
+  .phases { display: flex; gap: 8px; margin: 8px 0 4px; }
+  .phase {
+    flex: 1;
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: var(--navy);
+    color: white;
+    break-inside: avoid;
+  }
+  .phase b { display: block; font-size: 8pt; letter-spacing: .12em; text-transform: uppercase; color: #9eb6ff; font-weight: 700; }
+  .phase span { display: block; margin-top: 3px; font-size: 10pt; font-weight: 650; letter-spacing: -0.01em; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 10px;
+    font-size: 9.2pt;
+  }
+  th, td {
+    text-align: left;
+    vertical-align: top;
+    padding: 6px 8px;
+    border-bottom: 0.4pt solid var(--line);
+  }
+  thead.cols { display: table-header-group; }
+  th {
+    font-size: 8pt;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    border-bottom: 1pt solid var(--navy);
+  }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  code {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 8.4pt;
+    color: var(--navy);
+  }
+  td code { white-space: nowrap; }
+
+  ul { margin: 4px 0 8px; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .note {
+    background: var(--soft);
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin: 8px 0 12px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .note strong { color: var(--navy); }
+  pre {
+    background: var(--navy);
+    color: #e8eeff;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 8pt;
+    line-height: 1.45;
+    margin: 8px 0 12px;
+    white-space: pre-wrap;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+</style>
+</head>
+<body>
+<table class="sheet">
+<thead>
+  <tr><td class="frame">
+    <header class="bar">
+      <img src="../../apps/mobile/assets/brand/3.0x/wordmark_white.png" alt="Dijigoo" />
+      <div class="meta">DOA Saha · API</div>
+    </header>
+  </td></tr>
+</thead>
+<tfoot>
+  <tr><td class="frame">
+    <footer class="bar">
+      <div>Hazırlayan Ata Han Bayram</div>
+      <div>1 Aralık 2026</div>
+      <div class="num"> </div>
+    </footer>
+  </td></tr>
+</tfoot>
+<tbody>
+<tr><td class="frame">
+<main>
+  <p class="kicker">Saha uygulaması · servis sözleşmesi</p>
+  <h1>DOA kayıt, evrak<br />ve başvuru takibi.</h1>
+  <p class="byline">Hazırlayan <strong>Ata Han Bayram</strong> · 1 Aralık 2026 · Ruken için</p>
+  <p class="lede">Saha uygulaması işletmeyi yerinde kaydeder. Bu belge, uygulamanın çağıracağı uçları ve panelin geri yazacağı durumları tanımlar. DBYS ekranları, cüzdan ve agent konuşmaları paneldedir. Onların arayüzü burada yoktur.</p>
+  <p>Saha personeli formu, fotoğrafları ve evrakı toplar, sonra kaydı dijital kontrole gönderir. Bundan sonraki inceleme, DBYS kaydı, agent araması ve fiziksel evrak hareketi panelden yazılır. Uygulama bu durumları okur ve personele gösterir. Başvuruyu göndermek üyelik onayı değildir. Hakediş, evrak merkezde teslim alınınca başlar.</p>
+
+  <div class="row">
+    <div class="card"><em>Saha yazar</em><strong>Taslak, gönderim, evrak</strong><span>Ziyaret formu, fotoğraf ve yeniden yükleme. Aynı başvuru numarası korunur.</span></div>
+    <div class="card"><em>Panel yazar</em><strong>Durum ve gerekçe</strong><span>Dijital kontrol, REMPeople başvurusu, fiziksel form kodları ve iade nedeni.</span></div>
+    <div class="card"><em>Hakediş</em><strong>5022 ile başlar</strong><span>Onay, üyelik kararıdır. Hakediş evrak merkezde teslim alınınca başlar.</span></div>
+  </div>
+
+  <h2>01 · Dört aşama</h2>
+  <p>Takip ekranı bu dört grubu tek çizelgede gösterir. Saati dolan adım görünür. Henüz gelmemiş adım boş durur. Personel çizelgede teknik kod görmez. Aşağıdaki adlar ekrana aynen basılır.</p>
+  <p>Saha, ziyaretin bizde açıldığı andır. Dijital kontrol, yüklenen evrakın Dijigoo tarafından okunup okunmadığıdır. Başvuru, REMPeople’ın işletmeyi arayıp DBYS ve kurumsal cüzdanı ilerlettiği bölümdür. Fiziksel form, kâğıt evrakın merkeze ve oradan REMPeople’a gidişidir. Eksik evrak bu çizelgeden kopmaz. Aynı başvurunun ilgili slotu değişir ve kayıt yeniden dijital kontrole alınır. Yeni numara açılmaz.</p>
+  <div class="phases">
+    <div class="phase"><b>01 Saha</b><span>Sipariş alındı</span></div>
+    <div class="phase"><b>02 Dijital kontrol</b><span>Dijigoo inceler</span></div>
+    <div class="phase"><b>03 Başvuru</b><span>REMPeople</span></div>
+    <div class="phase"><b>04 Fiziksel form</b><span>5021 – 5025</span></div>
+  </div>
+  <p>Eksik evrak, dijital kontrolden veya başvurudan sahaya döner. Personel aynı slotu değiştirir. Kayıt yeniden dijital kontrole alınır. Yeni numara açılmaz.</p>
+
+  <h2>02 · Uçlar</h2>
+  <p>Yüzey <code>/api/doa/v1</code>. Oturum, saha personelinin mevcut oturumudur. Ayrı bir DOA girişi istenmez. <code>doa.field</code> yetkisi olan personel menüde DOA’yı görür. <code>doa.only</code> olan hesap doğrudan DOA alanına iner.</p>
+  <p>Yazma istekleri <code>Idempotency-Key</code> taşır. Aynı anahtar ikinci kez gelirse yeni başvuru açılmaz, ilk sonuç döner. Dosya gövdesi API’den geçmez. Uygulama önce presign ister, sonra dosyayı verilen adrese PUT eder. Fotoğraf gönderilmeden önce uzun kenarı 1600 piksele iner.</p>
+  <table>
+    <thead>
+      <tr><th>Uç</th><th>İş</th><th>Kim</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>GET /me</code></td><td>Personel, sayaçlar, <code>doa.field</code> ve <code>doa.only</code></td><td>Saha okur</td></tr>
+      <tr><td><code>GET /visits</code></td><td>Atanmış ziyaretler. Durum süzgeci ve imleç</td><td>Saha okur</td></tr>
+      <tr><td><code>GET /applications</code></td><td>Kayıt sorgusu</td><td>Saha okur</td></tr>
+      <tr><td><code>GET /applications/{id}</code></td><td>Form, slotlar, dört aşamalı çizelge</td><td>Saha okur</td></tr>
+      <tr><td><code>PUT /applications/{clientId}</code></td><td>Taslak. <code>clientId</code> uygulamanın ürettiği UUID</td><td>Saha yazar</td></tr>
+      <tr><td><code>POST /applications/lookup</code></td><td>VKN ve şube adı. Açık kayıt varsa onu döner</td><td>Saha okur</td></tr>
+      <tr><td><code>POST /applications/{id}/submit</code></td><td>Dijital kontrole gönderir. <code>DOA-yıl-sıra</code> numarasını verir</td><td>Saha yazar</td></tr>
+      <tr><td><code>GET /business-types</code></td><td>İşletme türü listesi</td><td>Saha okur</td></tr>
+      <tr><td><code>POST /media/presign</code></td><td>Slot, içerik türü, boyut. Yükleme adresi döner</td><td>Saha yazar</td></tr>
+      <tr><td><code>PUT</code> yükleme adresi</td><td>Dosyanın kendisi</td><td>Saha yazar</td></tr>
+      <tr><td><code>POST /applications/{id}/documents/{slot}</code></td><td>İade sonrası yeni <code>mediaId</code></td><td>Saha yazar</td></tr>
+      <tr><td><code>GET /notifications</code></td><td>Yalnız DOA olayları</td><td>Saha okur</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>Sayaçlar.</strong> <code>/me</code> dört sayı döner: aktif görev, tamamlanan, iade / düzeltme, bekleyen. İade, evrakı düzeltilmesi için personele geri dönmüş kayıttır. Bu ziyaretler listenin başında durur. Bekleyen, henüz sahada tamamlanmamış taslaktır.</div>
+
+  <h2>03 · Başvuru gövdesi</h2>
+  <p>Taslak, personel adımlar arasında gezindikçe aynı <code>clientId</code> ile güncellenir. Bu kimlik uygulamanın ürettiği UUID’dir. Görünen başvuru numarası taslakta yoktur. Numara, kayıt dijital kontrole gönderilince servisten gelir. Biçim fonksiyonel analiz <strong>F-01</strong> ile uyumludur: önek + yıl-ay (<code>yymm</code>) + sıra, örneğin <code>HRK-2611-004217</code>. Önek proje/kategoriye göre sunucuda seçilir (HORECA/MİN); saha uygulaması önek seçtirmez. <strong>F-02:</strong> aynı numaranın barkod/QR yükü <code>barcodePayload</code> olarak döner; form, zarf ve etiket için kullanılır.</p>
+  <p><strong>K-01:</strong> Kurye yalnız işletme türünü seçer (otel, restoran, kafe, fast food…). MİN / HORECA eşlemesi arka plandadır; ayrı kategori seçimi API’de ve UI’da yoktur. Firma kartında <code>taxIdType</code> (<code>vkn</code> | <code>tckn</code>) ve değer zorunludur; VKN 10, TCKN 11 hane.</p>
+  <p>Tabela adı işletmenin kapıdaki adıdır ve en çok 100 karakterdir. Resmî unvan vergi levhasındaki gibi, kısaltmasız yazılır ve en çok 250 karakterdir. Vergi numarası 10 veya 11 hanedir. İşletme türü otel, restoran, kafe veya fast food ile başlar. Liste <code>/business-types</code> ile büyüyebilir. Merkez veya şube seçilir. Şube seçilmişse şube adı zorunludur.</p>
+  <p>Adres, ambalajın teslim alınacağı noktadır. İl, ilçe, mahalle ve açık adresle birlikte posta kodu, cadde, dış kapı ve iç kapı da gelir. Enlem ve boylam, personelin haritada düzelttiği pindir. Panel bu adresi yeniden sormasın diye ayrıntı sahada bir kez alınır.</p>
+  <p>Yetkili adı ve soyadı ayrıdır. DBYS bu iki alanı ayrı ister. Cep telefonu ve e-posta zorunludur. İşyeri telefonu opsiyoneldir. Telefon E.164 saklanır, ekranda (05xx) biçiminde durur. TCKN, doğum tarihi ve vatandaşlık bu gövdede yoktur. Panel bunları kimlik görselinden okur.</p>
+  <pre>{
+  "clientId": "7c1e…",
+  "firmType": "legal_entity",
+  "businessType": "restoran",
+  "signName": "Lezzet Durağı",
+  "legalName": "Lezzet Durağı Gıda San. ve Tic. Ltd. Şti.",
+  "taxId": "1234567890",
+  "siteKind": "branch",
+  "branchName": "Kadıköy Şubesi",
+  "address": {
+    "city": "İstanbul", "district": "Kadıköy", "neighborhood": "Caferağa",
+    "line": "Moda Cad. No:25", "postalCode": "34710",
+    "street": "Moda Caddesi", "door": "25", "unit": "1",
+    "lat": 40.986431, "lng": 29.025327
+  },
+  "contact": {
+    "firstName": "Mehmet", "lastName": "Yılmaz",
+    "mobile": "+905321234567", "workPhone": "+902163456789",
+    "email": "mehmet.yilmaz@gmail.com"
+  }
+}</pre>
+  <p><code>firmType</code> değeri <code>sole_prop</code> veya <code>legal_entity</code> olur. <code>siteKind</code> değeri <code>headquarters</code> veya <code>branch</code> olur. Aynı VKN ve şube adıyla açık bir kayıt varsa lookup onu döner. Uygulama ikinci bir başvuru açmaz, personele mevcut kaydı gösterir.</p>
+
+  <h2>04 · Evrak slotları</h2>
+  <p>Firma tipi evrak setini kilitler. Şahıs kaydında tüzel slotları gelmez. Tüzel kayıtta kimlik slotu gelmez. Yanlış slot <code>invalid_slot_for_firm_type</code> döner. Zorunlu slot eksikse gönderim <code>submission_incomplete</code> döner.</p>
+  <p>Kimlik, şahısta tek karedir. Ön yüz ve arka yüz aynı fotoğrafta durur. Panel bu tek dosyayı DBYS’te iki alana birden koyar. Faaliyet belgesi yalnız Dijigoo arşivindedir. DBYS’teki faaliyet belgesi alanı boş bırakılır. İmzalı EK-B de o alana yazılmaz. Kendi slotu <code>ek_b</code>dir.</p>
+  <table>
+    <thead>
+      <tr><th>Slot</th><th>Şahıs</th><th>Tüzel</th><th>Not</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>tax_plate</code></td><td>Zorunlu</td><td>Zorunlu</td><td>Vergi levhası</td></tr>
+      <tr><td><code>id_combined</code></td><td>Zorunlu</td><td>—</td><td>Kimlik ön ve arka, tek kare</td></tr>
+      <tr><td><code>signature_circular</code></td><td>—</td><td>Zorunlu</td><td>İmza sirküleri</td></tr>
+      <tr><td><code>trade_registry</code></td><td>—</td><td>Zorunlu</td><td>Ticaret sicil gazetesi</td></tr>
+      <tr><td><code>activity_certificate</code></td><td>—</td><td>Opsiyonel</td><td>DBYS faaliyet alanına yazılmaz</td></tr>
+      <tr><td><code>ek_b</code></td><td>Zorunlu</td><td>Zorunlu</td><td>İmzalı iş birliği beyannamesi</td></tr>
+      <tr><td><code>branch_list</code></td><td>Opsiyonel</td><td>Opsiyonel</td><td>Şube listesi</td></tr>
+      <tr><td><code>storefront_sign</code></td><td>Zorunlu</td><td>Zorunlu</td><td>Tabela fotoğrafı</td></tr>
+      <tr><td><code>storefront_entrance</code></td><td>Zorunlu</td><td>Zorunlu</td><td>Giriş fotoğrafı</td></tr>
+      <tr><td><code>extra</code></td><td>Opsiyonel</td><td>Opsiyonel</td><td>Ek evrak, birden fazla olabilir</td></tr>
+    </tbody>
+  </table>
+  <p>Yanlış tipe ait slot gelirse yanıt <code>invalid_slot_for_firm_type</code> olur. Zorunlu slot eksikse gönderim <code>submission_incomplete</code> döner.</p>
+
+  <h2>05 · Durumlar</h2>
+  <p>Durumları panel yazar. Saha yalnız taslak kaydeder, dijital kontrole gönderir ve iade edilen slotu değiştirir. Uygulama durumu kendisi ilerletmez. Her durumun ekranda görünen bir adı vardır. Saat damgası panelden gelir.</p>
+  <table>
+    <thead>
+      <tr><th>Durum</th><th>Ekrandaki ad</th><th>Grup</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>draft</code></td><td>Taslak</td><td>Saha</td></tr>
+      <tr><td><code>visit_received</code></td><td>Sipariş alındı</td><td>Saha</td></tr>
+      <tr><td><code>digital_review</code></td><td>Kontrol bekliyor</td><td>Dijital kontrol</td></tr>
+      <tr><td><code>needs_document</code></td><td>İade / düzeltme</td><td>Self Servis veya saha; sonra dijital</td></tr>
+      <tr><td><code>digital_approved</code></td><td>Dijital kontrol onaylandı</td><td>Alıcı aksiyonu bekler</td></tr>
+      <tr><td><code>agent_call</code></td><td>Alıcı aksiyonu, agent araması</td><td>Başvuru</td></tr>
+      <tr><td><code>dbys_in_progress</code></td><td>Başvuru sürecinde, DBYS</td><td>Başvuru</td></tr>
+      <tr><td><code>in_review</code></td><td>İnceleniyor, onay bekliyor</td><td>Başvuru</td></tr>
+      <tr><td><code>approved</code></td><td>Onaylandı</td><td>Başvuru</td></tr>
+      <tr><td><code>physical_5021</code></td><td>Merkeze transfer bekliyor</td><td>Fiziksel form</td></tr>
+      <tr><td><code>physical_5022</code></td><td>Merkezde teslim alındı</td><td>Fiziksel form</td></tr>
+      <tr><td><code>physical_5023</code></td><td>Fiziki kontrol bekliyor</td><td>Fiziksel form</td></tr>
+      <tr><td><code>physical_5024</code></td><td>Evrak hazırlanıyor</td><td>Fiziksel form</td></tr>
+      <tr><td><code>physical_5025</code></td><td>Evrak REMPeople’a teslim edildi</td><td>Fiziksel form</td></tr>
+      <tr><td><code>rejected</code></td><td>Reddedildi</td><td>Başvuru</td></tr>
+      <tr><td><code>withdrawn</code></td><td>Vazgeçildi</td><td>Başvuru</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>5022 ve hakediş.</strong> <code>physical_5022</code> durumu <code>receivedAtCenter</code> zamanını taşır. Evrak o anda merkezde teslim alınmıştır. Saha uygulaması hakediş cümlesini yalnız bu alan doluyken gösterir. <code>approved</code> üyelik kararıdır ve hakediş üretmez.</div>
+  <p><code>needs_document</code> iade demektir. Her eksik slot için gerekçe: <code>unreadable</code>, <code>missing_signature</code>, <code>missing_file</code>, <code>wrong_document</code>, <code>data_mismatch</code>. Birincil tamamlanma kanalı yetkiliye giden Self Servis SMS’tir (panel). Saha SMS atmaz. Aynı slota yeni dosya (self veya saha) kaydı yeniden <code>digital_review</code> yapar; yeni numara açılmaz. Self Servis yetmezse veya yerinde imza/işlem gerekirse panel <code>targeted_fix</code> ziyareti atar (<strong>K-04</strong>). Slot değiştirilemiyorsa <code>document_not_replaceable</code>.</p>
+  <p>Nihai REM/DBYS onayına kadar fiziksel form <strong>kuryede muhafaza</strong> durumundadır. <code>approved</code> olmadan <code>physical_5021</code> açılmaz. Hakediş yalnız <code>physical_5022</code> / <code>receivedAtCenter</code> ile bir kez başlar; 5025 ikinci hakediş üretmez.</p>
+
+  <h2>06 · Bildirim, SMS ve hatalar</h2>
+  <p>Bildirimler yalnız DOA olaylarıdır: iade, durum değişimi ve fiziksel kod değişimi. Kurye görev bildirimleriyle karışmaz. Ulaşılamadı SMS’ini panel gönderir. Aynı arama aksiyonunda bir kez gider. Saha bu mesajı atmaz. <code>unreachableSmsSentAt</code> doluysa personel, işletmeye o aksiyon için SMS’in gittiğini görür.</p>
+  <table>
+    <thead>
+      <tr><th>Kod</th><th>Anlam</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>duplicate_open_application</code></td><td>Aynı VKN ve şube için açık kayıt var. Yeni kayıt açılmaz.</td></tr>
+      <tr><td><code>invalid_slot_for_firm_type</code></td><td>Slot, firma tipine ait değil.</td></tr>
+      <tr><td><code>invalid_tax_id_type</code></td><td>VKN/TCKN türü veya hane sayısı hatalı.</td></tr>
+      <tr><td><code>submission_incomplete</code></td><td>Zorunlu alan veya evrak eksik.</td></tr>
+      <tr><td><code>document_not_replaceable</code></td><td>Bu slot artık değiştirilemez.</td></tr>
+      <tr><td><code>idempotency_replay</code></td><td>Aynı anahtar daha önce işlendi. İlk sonuç döner.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>07 · Panelin topladığı, sahadan gelmeyenler</h2>
+  <p>Bu bilgiler saha formunda yoktur. Müşteri hizmetleri görüşmede ve DBYS ekranında toplar. Servis bunları saha gövdesinde beklemez. Şifre, doğrulama kodu ve cüzdan güvenlik yanıtı hiçbir kayıtta tutulmaz.</p>
+  <ul>
+    <li>DBYS hesap açılışı, e-posta kodu, SMS kodu, şifre ve mevcut hesaba giriş</li>
+    <li>TCKN, doğum tarihi, vatandaşlık ve temsil yetkisi</li>
+    <li>Taahhüt metninin yetkiliye okutulması</li>
+    <li>Sıfır Atık Belgesi, kapalı alan metrekare, ortak satış alanı</li>
+    <li>DSYS operatörü, şube yetkileri ve HoReKa talebi</li>
+    <li>Kurumsal cüzdan, cüzdan şifresi ve güvenlik sorusu</li>
+    <li>Aramayı erteleme ve ulaşılamadı SMS’i</li>
+  </ul>
+  <p>Destek hattı 0850 480 25 66 saha uygulamasının profilinde bilgi olarak durur. Çağrı paneli bu belgenin konusu değildir.</p>
+
+  <h2>07b · Panelin saha durumuna yazdığı uçlar</h2>
+  <p>Önceki sürümde “panel yazar” denmişti; uç adları eksikti. Saha bunları çağırmaz. Panel / back-office bunları yazar ki mobil takip güncellensin.</p>
+  <table>
+    <thead>
+      <tr><th>Uç (öneri)</th><th>Ne yazar</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>PATCH /applications/{id}/status</code></td><td>Durum geçişi, zaman damgası, isteğe bağlı gerekçe</td></tr>
+      <tr><td><code>POST /applications/{id}/issues</code></td><td>Eksik slot listesi + neden kodları; Self Servis SMS tetikleyicisi</td></tr>
+      <tr><td><code>POST /visits</code></td><td>Atama: yeni kayıt veya <code>targeted_fix</code> + slot/gerekçe</td></tr>
+      <tr><td><code>POST /applications/{id}/agent-actions</code></td><td>Arama denemesi, sonuç, <code>unreachableSmsSentAt</code> (aksiyon başına en fazla bir otomatik SMS)</td></tr>
+      <tr><td><code>POST /applications/{id}/physical</code></td><td>5021–5025 geçişi; 5022’de <code>receivedAtCenter</code></td></tr>
+    </tbody>
+  </table>
+  <p class="note"><strong>Revizyon 1 Aralık 2026 (ek).</strong> Fonksiyonel analiz F-01/F-02 numara ve barkod; K-01 MİN/HORECA gizleme; Self Servis birincil iade; K-04 hedefli görev; geniş issue kodları; muhafaza→5021 kuralı; panel yazma uçları. Önceki PDF’ye ek sayfa / yeni baskı olarak iletilebilir.</p>
+
+  <h2>08 · Eşleme</h2>
+  <p>Saha slotu ile DBYS alanı birebir aynı adla durmaz. Panel aşağıdaki eşlemeyi uygular. Böylece kimlik iki kez çekilmez, EK-B yanlış alana konmaz ve hakediş onayla karışmaz.</p>
+  <table>
+    <thead>
+      <tr><th>Saha</th><th>Panelde karşılığı</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>id_combined</code></td><td>DBYS kimlik ön yüz ve arka yüz. Tek dosya, iki alan.</td></tr>
+      <tr><td><code>ek_b</code></td><td>İmzalı EK-B. Faaliyet belgesi alanına konmaz.</td></tr>
+      <tr><td><code>activity_certificate</code></td><td>Dijigoo arşivi. DBYS faaliyet belgesi alanı boş kalır.</td></tr>
+      <tr><td><code>businessType: otel</code></td><td>Konaklama. Restoran, kafe ve fast food kafeterya / restoran eşleşmesine gider.</td></tr>
+      <tr><td><code>approved</code></td><td>Üyelik kararı. Hakediş üretmez.</td></tr>
+      <tr><td><code>physical_5022</code></td><td>Merkez teslimi. Hakedişin başladığı andır.</td></tr>
+    </tbody>
+  </table>
+  <p>Aynı <code>clientId</code> ile gelen ikinci PUT veya submit, yeni başvuru açmaz. İlk kayıt döner.</p>
+</main>
+</td></tr>
+</tbody>
+</table>
+</body>
+</html>

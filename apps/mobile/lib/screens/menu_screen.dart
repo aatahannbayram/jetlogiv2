@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../doa/doa_shell.dart';
 import '../l10n.dart';
 import '../motion.dart';
 import '../session.dart';
@@ -48,6 +49,14 @@ class MenuScreen extends ConsumerWidget {
     final trainingOpen = s.trainingModules.where((m) => !m.completed).length;
 
     final daily = <_MenuRow>[
+      if (s.doaField)
+        (
+          label: 'DOA Saha',
+          icon: LucideIcons.store,
+          badge: null,
+          tone: _ChipTone.accent,
+          open: () => const DoaShellScreen(),
+        ),
       (
         label: l.myCustody,
         icon: LucideIcons.qrCode,

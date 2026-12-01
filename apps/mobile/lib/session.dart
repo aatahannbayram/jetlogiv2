@@ -1,3 +1,4 @@
+import 'doa/doa_api.dart';
 import 'dart:async';
 
 import 'package:cross_file/cross_file.dart';
@@ -44,7 +45,7 @@ final sessionProvider = ChangeNotifierProvider<SessionController>((ref) {
   return SessionController();
 });
 
-enum AppPhase { onboard, splash, activation, permissions, shift, main, subeMain }
+enum AppPhase { onboard, splash, activation, permissions, shift, main, subeMain, doaMain }
 
 const _debugLoginId = String.fromEnvironment('DEBUG_LOGIN_ID');
 const _debugLoginPw = String.fromEnvironment('DEBUG_LOGIN_PW');
@@ -82,6 +83,9 @@ class SessionController extends ChangeNotifier {
     // Sabit demo-tohumu: gerçek enqueue() id'lerinin izlediği
     // 00000000-0000-4000-a000-{sequence} kalıbından bilinçli olarak farklı,
     // yoksa uygulamanın ilk gerçek enqueue()'u (sequence=1) bu id ile çakışır.
+    if (!kReleaseMode && !inWidgetTest) {
+      doaField = true;
+    }
     if (!kReleaseMode && !waitForConfig) {
       this.outbox.seedQueued(
         OutboxEvent(
@@ -1271,6 +1275,37 @@ class SessionController extends ChangeNotifier {
 
   /// Giriş yapan kuryenin JetDiji'deki profili. Girişten önce boş; örnek
   /// kurye yalnız demo sahada ([_seedDemoData]) yazılır.
+  /// Menüde DOA satırı. Servis `doa.field` dönene kadar yalnız debug’da açık.
+  bool doaField = false;
+
+  /// Hesap yalnız DOA ise kurye kabuğu açılmaz.
+  bool doaOnly = false;
+
+  /// Canlı DOA: `courier-doa/config` 200 döndü. DOA ekranları servise
+  /// bağlanır; değilse yerel demo kayıtlarıyla çalışır.
+  bool doaLive = false;
+
+  /// Son okunan DOA kataloğu (işletme türleri, seçim listeleri).
+  Map<String, dynamic>? doaConfig;
+
+  /// Girişten sonra DOA yetkisi. `403 DOA_NOT_ENABLED` → menü gizli
+  /// (debug derlemede demo için açık kalır).
+  Future<void> checkDoaAccess() async {
+    final client = panel;
+    if (client == null || demoLogin || !panelLoggedIn) return;
+    try {
+      doaConfig = await DoaApi(client.dio).config();
+      doaLive = true;
+      doaField = true;
+    } on DoaApiException catch (e) {
+      doaLive = false;
+      if (e.notEnabled) doaField = !kReleaseMode && !inWidgetTest;
+    } catch (_) {
+      doaLive = false;
+    }
+    notifyListeners();
+  }
+
   Courier courier = Courier.empty;
 
   CourierDocumentListDto documents = const CourierDocumentListDto(
@@ -1749,6 +1784,7 @@ class SessionController extends ChangeNotifier {
   }
 
   void expirePanelSession() {
+    doaLive = false;
     panelLoggedIn = false;
     demoLogin = false;
     lastPanelError = panelSessionExpired;
@@ -1756,6 +1792,7 @@ class SessionController extends ChangeNotifier {
   }
 
   void applyPanelProfile(PanelCourierProfileDto profile) {
+    unawaited(Future<void>.microtask(checkDoaAccess));
     panelLoggedIn = true;
     demoLogin = false;
     lastPanelError = null;
@@ -1925,6 +1962,8 @@ class SessionController extends ChangeNotifier {
     liveApi = false;
     routePlan = null;
     panelLoggedIn = false;
+    doaLive = false;
+    doaConfig = null;
     demoLogin = false;
     lastPanelError = null;
     phase = AppPhase.splash;

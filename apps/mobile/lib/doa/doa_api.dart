@@ -1,0 +1,302 @@
+import 'package:dio/dio.dart';
+
+import '../data/vault.dart';
+
+/// DOA Üyelik Başvurusu servisleri (Ruken, `courier-guide.html#doa`,
+/// API Referansı → 15). Kurye oturumunun Dio'sunu paylaşır: aynı giriş,
+/// token ve hata biçimi. `baseUrl` `.../api/public/v1`.
+///
+/// Akış: config → locations/nearby → visits → applications → PATCH (her
+/// adım) → courier-tasks/{shipmentId}/evidence (her fotoğraf) →
+/// requirements → submit. Takip: applications/{id}, corrections.
+class DoaApi {
+  DoaApi(this.dio);
+
+  final Dio dio;
+
+  static const root = '/courier-doa';
+
+  Future<T> _run<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on DioException catch (e) {
+      throw DoaApiException.from(e);
+    }
+  }
+
+  Map<String, dynamic> _data(Response<dynamic> res) {
+    final body = res.data;
+    if (body is Map && body['data'] is Map) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+    return const {};
+  }
+
+  Map<String, dynamic> _app(Response<dynamic> res) {
+    final data = _data(res);
+    final app = data['application'];
+    final out = app is Map
+        ? Map<String, dynamic>.from(app)
+        : <String, dynamic>{};
+    // PATCH yanıtında uyarılar üst seviyede de gelebilir.
+    if (out['warnings'] == null && data['warnings'] is List) {
+      out['warnings'] = data['warnings'];
+    }
+    return out;
+  }
+
+  static List<Map<String, dynamic>> maps(Object? raw) => [
+    if (raw is List)
+      for (final row in raw)
+        if (row is Map) Map<String, dynamic>.from(row),
+  ];
+
+  /// Katalog ve yetki. `403 DOA_NOT_ENABLED` → DOA menüsü gizlenir.
+  Future<Map<String, dynamic>> config() =>
+      _run(() async => _data(await dio.get<dynamic>('$root/config')));
+
+  /// Aynı işletme kayıtlı mı (uyarı amaçlı; en çok 20 aday).
+  Future<List<Map<String, dynamic>>> nearby({
+    required double latitude,
+    required double longitude,
+    String? signName,
+    String? taxNumber,
+  }) => _run(() async {
+    final res = await dio.post<dynamic>(
+      '$root/locations/nearby',
+      data: {
+        'latitude': latitude,
+        'longitude': longitude,
+        if (signName != null && signName.trim().isNotEmpty)
+          'signName': signName.trim(),
+        if (taxNumber != null && taxNumber.isNotEmpty) 'taxNumber': taxNumber,
+      },
+    );
+    return maps(_data(res)['items']);
+  });
+
+  /// Ziyaret. Başvuru yalnız `outcomeCode=APPLICATION` ziyaretinden açılır.
+  Future<Map<String, dynamic>> createVisit(
+    Map<String, Object?> body, {
+    required String idempotencyKey,
+  }) => _run(() async {
+    final res = await dio.post<dynamic>(
+      '$root/visits',
+      data: body,
+      options: Options(headers: {'Idempotency-Key': idempotencyKey}),
+    );
+    final visit = _data(res)['visit'];
+    return visit is Map ? Map<String, dynamic>.from(visit) : const {};
+  });
+
+  /// Ziyaretten taslak başvuru. Yanıtta `id`, `shipmentId`, `dataVersion`.
+  Future<Map<String, dynamic>> createApplication({
+    required String visitId,
+    required String idempotencyKey,
+  }) => _run(() async {
+    final res = await dio.post<dynamic>(
+      '$root/applications',
+      data: {'visitId': visitId},
+      options: Options(headers: {'Idempotency-Key': idempotencyKey}),
+    );
+    return _app(res);
+  });
+
+  /// Başvurularım (yeni → eski, 30'ar). `stage`: DRAFT, SUBMITTED,
+  /// CORRECTION, CLOSED.
+  Future<({List<Map<String, dynamic>> items, String? next})> applications({
+    String? stage,
+    String? cursor,
+  }) => _run(() async {
+    final res = await dio.get<dynamic>(
+      '$root/applications',
+      queryParameters: {'stage': ?stage, 'cursor': ?cursor, 'locale': 'tr'},
+    );
+    final data = _data(res);
+    return (items: maps(data['items']), next: data['nextCursor'] as String?);
+  });
+
+  Future<Map<String, dynamic>> application(String id) => _run(
+    () async => _app(
+      await dio.get<dynamic>(
+        '$root/applications/$id',
+        queryParameters: {'locale': 'tr'},
+      ),
+    ),
+  );
+
+  /// Bir adımın alanları. `dataVersion` son okunan sürüm.
+  Future<Map<String, dynamic>> patch(String id, Map<String, Object?> body) =>
+      _run(
+        () async => _app(
+          await dio.patch<dynamic>('$root/applications/$id', data: body),
+        ),
+      );
+
+  Future<Map<String, dynamic>> requirements(String id) => _run(
+    () async => _data(
+      await dio.get<dynamic>(
+        '$root/applications/$id/requirements',
+        queryParameters: {'locale': 'tr'},
+      ),
+    ),
+  );
+
+  /// Kontrole gönder. Hata yanıtı da anahtara yazılır: eksik giderilince
+  /// yeni anahtar kullanılır.
+  Future<Map<String, dynamic>> submit(
+    String id, {
+    required int dataVersion,
+    String? idempotencyKey,
+  }) => _run(() async {
+    final res = await dio.post<dynamic>(
+      '$root/applications/$id/submit',
+      data: {'dataVersion': dataVersion},
+      options: Options(
+        headers: {'Idempotency-Key': idempotencyKey ?? Vault.newUuid()},
+      ),
+    );
+    return _app(res);
+  });
+
+  /// Açık düzeltme talepleri (ana sayfa rozeti ve 12. ekran).
+  Future<List<Map<String, dynamic>>> corrections() => _run(
+    () async => maps(
+      _data(
+        await dio.get<dynamic>(
+          '$root/corrections',
+          queryParameters: {'locale': 'tr'},
+        ),
+      )['items'],
+    ),
+  );
+
+  Future<List<({int id, String name})>> _places(String path) => _run(() async {
+    final res = await dio.get<dynamic>(path);
+    final body = res.data;
+    final raw = body is Map ? body['data'] : null;
+    final rows = raw is Map ? (raw['items'] ?? raw['data']) : raw;
+    return [
+      for (final row in maps(rows))
+        if (row['id'] is num)
+          (id: (row['id'] as num).toInt(), name: '${row['name'] ?? ''}'),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+  });
+
+  Future<List<({int id, String name})>> cities() =>
+      _places('/geography/cities');
+
+  Future<List<({int id, String name})>> districts(int cityId) =>
+      _places('/geography/cities/$cityId/districts');
+
+  Future<List<({int id, String name})>> neighborhoods(int districtId) =>
+      _places('/geography/districts/$districtId/neighborhoods');
+
+  /// Fotoğraf / belge: kurye kanıt ucu, `evidenceType=PHOTO` +
+  /// `requirementCode`. "Sayfa Ekle" aynı kodla ayrı yüklenir.
+  Future<String?> uploadEvidence({
+    required String shipmentId,
+    required String requirementCode,
+    required List<int> bytes,
+    required String filename,
+    String contentType = 'image/jpeg',
+    double? latitude,
+    double? longitude,
+    DateTime? capturedAt,
+  }) => _run(() async {
+    final key = Vault.newUuid();
+    final form = FormData.fromMap({
+      'evidenceType': 'PHOTO',
+      'requirementCode': requirementCode,
+      'idempotencyKey': key,
+      if (latitude != null && longitude != null) ...{
+        'latitude': latitude,
+        'longitude': longitude,
+      },
+      'capturedAt': (capturedAt ?? DateTime.now()).toUtc().toIso8601String(),
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: filename,
+        contentType: DioMediaType.parse(contentType),
+      ),
+    });
+    final res = await dio.post<dynamic>(
+      '/courier-tasks/$shipmentId/evidence',
+      data: form,
+      options: Options(headers: {'Idempotency-Key': key}),
+    );
+    final data = _data(res);
+    final evidence = data['evidence'];
+    return (evidence is Map ? evidence['id'] as String? : null) ??
+        data['evidenceId'] as String? ??
+        data['id'] as String?;
+  });
+}
+
+/// DOA hata yanıtı: `error.code` ve DOA'ya özgü ayrıntılar.
+class DoaApiException implements Exception {
+  DoaApiException(
+    this.code, {
+    this.statusCode,
+    this.fieldCode,
+    this.applicationId,
+    this.dataVersion,
+    this.validationErrors = const [],
+    this.serverMessage,
+  });
+
+  factory DoaApiException.from(DioException e) {
+    final body = e.response?.data;
+    final error = body is Map && body['error'] is Map
+        ? body['error'] as Map
+        : const {};
+    return DoaApiException(
+      '${error['code'] ?? (body is Map ? body['code'] : null) ?? (e.response == null ? 'NETWORK' : 'DOA_REQUEST_FAILED')}',
+      statusCode: e.response?.statusCode,
+      fieldCode: error['fieldCode'] as String?,
+      applicationId: error['applicationId'] as String?,
+      dataVersion: (error['dataVersion'] as num?)?.toInt(),
+      validationErrors: [
+        for (final v in DoaApi.maps(error['validationErrors']))
+          if (v['fieldCode'] is String) v['fieldCode'] as String,
+      ],
+      serverMessage: error['message'] as String?,
+    );
+  }
+
+  final String code;
+  final int? statusCode;
+  final String? fieldCode;
+  final String? applicationId;
+  final int? dataVersion;
+
+  /// `DOA_REQUIREMENTS_MISSING` ile gelen eksik alan/kanıt kodları.
+  final List<String> validationErrors;
+  final String? serverMessage;
+
+  bool get notEnabled => code == 'DOA_NOT_ENABLED' || statusCode == 403;
+
+  /// Kuryenin anlayacağı Türkçe açıklama (rehberdeki "Hata durumunda").
+  String get message => switch (code) {
+    'NETWORK' => 'Bağlantı yok. İnternet gelince tekrar dene.',
+    'DOA_NOT_ENABLED' => 'Bu hesapta DOA açık değil.',
+    'DOA_OPEN_APPLICATION_EXISTS' => 'Bu işletmede açık bir başvuru var.',
+    'DOA_VERSION_CONFLICT' =>
+      'Başvuru başka bir yerde değişmiş. Güncel hali yüklendi, tekrar dene.',
+    'DOA_FIELD_INVALID' =>
+      'Bir alan hatalı${fieldCode == null ? '' : ' ($fieldCode)'}.',
+    'DOA_TCKN_NOT_ACCEPTED_YET' =>
+      'Vergi levhasındaki 10 haneli vergi numarasını gir.',
+    'DOA_APPLICATION_LOCKED' => 'Başvuru gönderilmiş, artık değiştirilemez.',
+    'DOA_REQUIREMENTS_MISSING' => 'Eksik bilgi ya da belge var.',
+    'DOA_CORRECTION_SCOPE' => 'Bu belge düzeltme talebinde yok.',
+    'DOA_CORRECTION_PENDING' => 'Düzeltme istenen belgelerin hepsi yüklenmedi.',
+    'DOA_APPLICATION_NOT_FOUND' => 'Başvuru bulunamadı.',
+    'FILE_TOO_LARGE' => 'Dosya çok büyük. Tekrar çek.',
+    'REQUIREMENT_CODE_INVALID' => 'Bu belge türü bu başvuruda istenmiyor.',
+    _ => serverMessage ?? 'İşlem tamamlanamadı ($code).',
+  };
+
+  @override
+  String toString() => 'DoaApiException($code, $statusCode)';
+}

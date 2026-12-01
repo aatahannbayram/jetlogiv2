@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Dijigoo · DOA Saha API · Ek Revizyon</title>
+<style>
+  @font-face {
+    font-family: Manrope;
+    src: url("../../apps/mobile/assets/fonts/Manrope.ttf") format("truetype");
+    font-weight: 200 800;
+    font-style: normal;
+    font-display: block;
+  }
+  @font-face {
+    font-family: "IBM Plex Mono";
+    src: url("../../apps/mobile/assets/fonts/IBMPlexMono-Medium.ttf") format("truetype");
+    font-weight: 500;
+    font-style: normal;
+  }
+  :root {
+    --navy: #01061f;
+    --blue: #2563ff;
+    --ink: #161b2e;
+    --muted: #5c6578;
+    --line: #e4e7f0;
+    --wash: #f4f6fb;
+    --soft: #eef2ff;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Manrope, "Helvetica Neue", sans-serif;
+    color: var(--ink);
+    font-size: 10.5pt;
+    line-height: 1.5;
+    background: white;
+  }
+  @page { size: A4; margin: 12mm 14mm 14mm; }
+  table.sheet { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  td.frame { padding: 0; }
+  header.bar {
+    height: 16mm;
+    margin: 0 0 8mm;
+    background: var(--navy);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6mm;
+  }
+  header.bar img { height: 7.2mm; width: auto; display: block; }
+  header.bar .meta {
+    color: rgba(255,255,255,.82);
+    font-size: 8pt;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  footer.bar {
+    height: 9mm;
+    margin-top: 6mm;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 0.4pt solid var(--line);
+    color: var(--muted);
+    font-size: 8pt;
+  }
+  h1 {
+    font-size: 22pt;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    font-weight: 700;
+    margin: 2px 0 8px;
+    color: var(--navy);
+  }
+  h2 {
+    font-size: 12.5pt;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    color: var(--navy);
+    margin: 16px 0 8px;
+  }
+  p { margin: 0 0 8px; }
+  .kicker {
+    color: var(--blue);
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    margin: 0 0 8px;
+  }
+  .byline { margin: 0 0 14px; color: var(--muted); font-size: 10pt; }
+  .byline strong { color: var(--navy); }
+  .lede { font-size: 11.5pt; line-height: 1.45; color: #2a3148; max-width: 48em; }
+  .note {
+    background: var(--soft);
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin: 8px 0 14px;
+  }
+  .note strong { color: var(--navy); }
+  table.data {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 10px;
+    font-size: 9.2pt;
+  }
+  table.data th, table.data td {
+    text-align: left;
+    vertical-align: top;
+    padding: 7px 8px;
+    border-bottom: 0.4pt solid var(--line);
+  }
+  table.data th {
+    font-size: 8pt;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    border-bottom: 1pt solid var(--navy);
+  }
+  code {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 8.3pt;
+    color: var(--navy);
+  }
+  ol { margin: 4px 0 8px; padding-left: 18px; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<table class="sheet">
+<thead>
+<tr><td class="frame">
+  <header class="bar">
+    <img src="../../apps/mobile/assets/brand/3.0x/wordmark_white.png" alt="Dijigoo" />
+    <div class="meta">DOA · Ek revizyon</div>
+  </header>
+</td></tr>
+</thead>
+<tfoot>
+<tr><td class="frame">
+  <footer class="bar">
+    <span>Hazırlayan Ata Han Bayram · 1 Aralık 2026 · Ruken için ek baskı</span>
+    <span class="num"></span>
+  </footer>
+</td></tr>
+</tfoot>
+<tbody>
+<tr><td class="frame">
+<main>
+  <p class="kicker">Ek belge · önceki sözleşmeye ek</p>
+  <h1>DOA Saha API<br />Revizyon notu</h1>
+  <p class="byline"><strong>Hazırlayan Ata Han Bayram</strong> · 1 Aralık 2026 · Ruken için</p>
+  <p class="lede">Bu sayfa, daha önce iletilen DOA Saha API sözleşmesine eklenir. Önceki PDF geçersiz sayılmaz; aşağıdaki maddeler netleşir ve güncel HTML/PDF ile birlikte okunur. Saha mobil + API Dijigoo’dadır. Panel, DBYS ve SMS gönderimi sizdedir.</p>
+
+  <div class="note">
+    <strong>Kaynak.</strong> Fonksiyonel analiz (23–25.11.2026), süreç diyagramları (5021–5025 / hakediş 5022), MİN ve HORECA saha satış SSS, agent / DBYS eğitimi. Çelişkide fonksiyonel analiz V1 esas alınır.
+  </div>
+
+  <h2>Önceki PDF’ye eklenen maddeler</h2>
+  <table class="data">
+    <thead>
+      <tr><th>#</th><th>Konu</th><th>Ne değişti</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td>İşlem no · F-01</td>
+        <td>Biçim <code>HRK-2611-004217</code> (önek + yymm + sıra). Eski örnek <code>DOA-2026-000458</code> kalkar. Önek sunucuda (HORECA / MİN); saha seçtirmez.</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td>Barkod · F-02</td>
+        <td>Submit cevabında <code>barcodePayload</code>. Form, zarf ve etiket için.</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td>Kategori · K-01</td>
+        <td>Saha yalnız işletme türü seçer. MİN / HORECA eşlemesi arka planda; ayrı seçim yok.</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td>Kimlik no</td>
+        <td><code>taxIdType</code>: <code>vkn</code> | <code>tckn</code>. Hane doğrulaması. Hata: <code>invalid_tax_id_type</code>.</td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td>İade / eksik</td>
+        <td>Self Servis SMS birincil (panel gönderir). Saha SMS atmaz. Yerinde işlem gerekirse <code>targeted_fix</code> (K-04).</td>
+      </tr>
+      <tr>
+        <td>6</td>
+        <td>Issue kodları</td>
+        <td>Mevcutlara ek: <code>wrong_document</code>, <code>data_mismatch</code>.</td>
+      </tr>
+      <tr>
+        <td>7</td>
+        <td>Muhafaza / 5021</td>
+        <td>Nihai onay öncesi fiziksel sevk yok. Hakediş yalnız 5022, tekil; 5025 ikinci hakediş üretmez.</td>
+      </tr>
+      <tr>
+        <td>8</td>
+        <td>Panel yazma</td>
+        <td>Öneri uçlar: status, issues, visits, agent-actions, physical. Saha bunları çağırmaz.</td>
+      </tr>
+      <tr>
+        <td>9</td>
+        <td>Durum</td>
+        <td><code>digital_approved</code> eklendi (dijital kontrol onaylandı → alıcı aksiyonu).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Panel yazma uçları (özet)</h2>
+  <table class="data">
+    <thead>
+      <tr><th>Uç</th><th>Ne yazar</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>PATCH /applications/{id}/status</code></td><td>Durum geçişi ve zaman</td></tr>
+      <tr><td><code>POST /applications/{id}/issues</code></td><td>Eksik slot + neden; Self Servis tetik</td></tr>
+      <tr><td><code>POST /visits</code></td><td>Atama: yeni kayıt veya <code>targeted_fix</code></td></tr>
+      <tr><td><code>POST /applications/{id}/agent-actions</code></td><td>Arama; <code>unreachableSmsSentAt</code> (aksiyon başına en fazla bir otomatik SMS)</td></tr>
+      <tr><td><code>POST /applications/{id}/physical</code></td><td>5021–5025; 5022’de <code>receivedAtCenter</code></td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <strong>Ekli dosya.</strong> Güncel tam sözleşme: <code>DOA-Saha-API-Sozlesmesi.pdf</code> (aynı tarihli baskı). Bu ek sayfa yalnız farkları özetler.
+  </div>
+
+  <p style="color:var(--muted);font-size:9.5pt;margin-top:16px;">Hazırlayan Ata Han Bayram · Dijigoo · Ruken’e iletilecek ek baskı</p>
+</main>
+</td></tr>
+</tbody>
+</table>
+</body>
+</html>

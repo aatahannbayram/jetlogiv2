@@ -1,0 +1,651 @@
+import '../data/vault.dart';
+
+enum DoaFirmType { sole, legal }
+
+enum DoaSiteKind { headquarters, branch }
+
+enum DoaTaxIdType { vkn, tckn }
+
+enum DoaVisitKind { newRegistration, targetedFix }
+
+enum DoaSlot {
+  taxPlate,
+  idCombined,
+  signatureCircular,
+  tradeRegistry,
+  activityCertificate,
+  ekB,
+  branchList,
+  storefrontSign,
+  storefrontEntrance,
+  extra,
+}
+
+enum DoaStatus {
+  draft,
+  visitReceived,
+  digitalReview,
+  needsDocument,
+  digitalApproved,
+  agentCall,
+  dbysInProgress,
+  inReview,
+  approved,
+  physical5021,
+  physical5022,
+  physical5023,
+  physical5024,
+  physical5025,
+  rejected,
+  withdrawn,
+}
+
+enum DoaGroup { field, digital, application, physical }
+
+class DoaAsset {
+  const DoaAsset({required this.path, this.overrideReason, this.slot});
+
+  final String path;
+  final String? overrideReason;
+
+  /// "Sayfa Ekle" sayfasının ait olduğu belge (aynı kodla yüklenir).
+  final DoaSlot? slot;
+
+  /// Sunucuda zaten var (canlı taslak yeniden açıldı).
+  bool get isRemote => path.startsWith('remote://');
+
+  DoaAsset copyWith({String? path, String? overrideReason}) => DoaAsset(
+    path: path ?? this.path,
+    overrideReason: overrideReason ?? this.overrideReason,
+    slot: slot,
+  );
+}
+
+class DoaIssue {
+  const DoaIssue({
+    required this.slot,
+    required this.code,
+    this.labelText,
+    this.reasonText,
+    this.evidenceCode,
+  });
+
+  final DoaSlot slot;
+  final String code;
+
+  /// Canlı: sunucunun belge adı (`correction.items[].label`).
+  final String? labelText;
+
+  /// Canlı: sunucunun gerekçesi (`correction.items[].reason`).
+  final String? reasonText;
+
+  /// Canlı: yüklemede kullanılacak `requirementCode` (ör. taxCertificate).
+  final String? evidenceCode;
+
+  /// Belge adı.
+  String get title => labelText ?? slotLabel(slot);
+
+  /// Gerekçe.
+  String get label =>
+      reasonText ??
+      switch (code) {
+        'unreadable' => 'Okunaksız',
+        'missing_signature' => 'İmza eksik',
+        'missing_file' => 'Dosya yok',
+        'wrong_document' => 'Yanlış belge',
+        'data_mismatch' => 'Bilgi uyuşmazlığı',
+        _ => code,
+      };
+}
+
+/// Canlı takip çizelgesi adımı (`timeline[]`).
+class DoaStep {
+  const DoaStep({
+    required this.code,
+    required this.label,
+    required this.state,
+    this.at,
+  });
+
+  final String code;
+  final String label;
+
+  /// DONE, CURRENT, ATTENTION, FAILED, PENDING.
+  final String state;
+  final DateTime? at;
+}
+
+class DoaMark {
+  const DoaMark({required this.status, required this.at});
+
+  final DoaStatus status;
+  final DateTime at;
+}
+
+class DoaDraft {
+  DoaDraft({
+    String? clientId,
+    this.firmType,
+    this.businessType,
+    this.businessTypeCode,
+    this.signName = '',
+    this.legalName = '',
+    this.taxIdType,
+    this.taxId = '',
+    this.siteKind,
+    this.branchName = '',
+    this.city = '',
+    this.district = '',
+    this.neighborhood = '',
+    this.line = '',
+    this.postalCode = '',
+    this.street = '',
+    this.door = '',
+    this.unit = '',
+    this.lat,
+    this.lng,
+    this.firstName = '',
+    this.lastName = '',
+    this.mobile = '',
+    this.workPhone = '',
+    this.email = '',
+    Map<DoaSlot, DoaAsset>? files,
+    List<DoaAsset>? extras,
+    this.cityId,
+    this.districtId,
+    this.neighborhoodId,
+    this.remoteId,
+    this.shipmentId,
+    this.dataVersion,
+  }) : clientId = clientId ?? Vault.newUuid(),
+       files = files ?? {},
+       extras = extras ?? [];
+
+  final String clientId;
+  final DoaFirmType? firmType;
+  final String? businessType;
+
+  /// Katalog kodu (ör. RESTAURANT, KIOSK). Sunucuya her zaman kod gider.
+  final String? businessTypeCode;
+  final String signName;
+  final String legalName;
+  final DoaTaxIdType? taxIdType;
+  final String taxId;
+  final DoaSiteKind? siteKind;
+  final String branchName;
+  final String city;
+  final String district;
+  final String neighborhood;
+  final String line;
+  final String postalCode;
+  final String street;
+  final String door;
+  final String unit;
+  final double? lat;
+  final double? lng;
+  final String firstName;
+  final String lastName;
+  final String mobile;
+  final String workPhone;
+  final String email;
+  final Map<DoaSlot, DoaAsset> files;
+  final List<DoaAsset> extras;
+
+  /// Canlı: coğrafya kimlikleri (`geography/*`).
+  final int? cityId;
+  final int? districtId;
+  final int? neighborhoodId;
+
+  /// Canlı: sunucudaki taslak başvuru (`courier-doa/applications`).
+  final String? remoteId;
+
+  /// Canlı: fotoğrafların yüklendiği gönderi (`courier-tasks/{id}/evidence`).
+  final String? shipmentId;
+
+  /// Canlı: son okunan `dataVersion` (PATCH ve submit'te gider).
+  final int? dataVersion;
+
+  static const signLimit = 100;
+  static const legalLimit = 250;
+
+  /// Eski API: yalnız etiketler. Liste artık [doaDemoBusinessTypes] ya da
+  /// sunucu kataloğundan (`courier-doa/config`) gelir.
+  static List<String> get businessTypes => [
+    for (final o in doaDemoBusinessTypes) o.label,
+  ];
+
+  DoaDraft copyWith({
+    DoaFirmType? firmType,
+    bool clearFirm = false,
+    String? businessType,
+    String? businessTypeCode,
+    String? signName,
+    String? legalName,
+    DoaTaxIdType? taxIdType,
+    bool clearTaxIdType = false,
+    String? taxId,
+    DoaSiteKind? siteKind,
+    bool clearSite = false,
+    String? branchName,
+    String? city,
+    String? district,
+    String? neighborhood,
+    String? line,
+    String? postalCode,
+    String? street,
+    String? door,
+    String? unit,
+    double? lat,
+    double? lng,
+    String? firstName,
+    String? lastName,
+    String? mobile,
+    String? workPhone,
+    String? email,
+    Map<DoaSlot, DoaAsset>? files,
+    List<DoaAsset>? extras,
+    int? cityId,
+    int? districtId,
+    int? neighborhoodId,
+    bool clearDistrict = false,
+    bool clearNeighborhood = false,
+    String? remoteId,
+    String? shipmentId,
+    int? dataVersion,
+  }) {
+    return DoaDraft(
+      clientId: clientId,
+      firmType: clearFirm ? null : firmType ?? this.firmType,
+      businessType: businessType ?? this.businessType,
+      businessTypeCode: businessTypeCode ?? this.businessTypeCode,
+      signName: signName ?? this.signName,
+      legalName: legalName ?? this.legalName,
+      taxIdType: clearTaxIdType ? null : taxIdType ?? this.taxIdType,
+      taxId: taxId ?? this.taxId,
+      siteKind: clearSite ? null : siteKind ?? this.siteKind,
+      branchName: branchName ?? this.branchName,
+      city: city ?? this.city,
+      district: district ?? this.district,
+      neighborhood: neighborhood ?? this.neighborhood,
+      line: line ?? this.line,
+      postalCode: postalCode ?? this.postalCode,
+      street: street ?? this.street,
+      door: door ?? this.door,
+      unit: unit ?? this.unit,
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
+      firstName: firstName ?? this.firstName,
+      lastName: lastName ?? this.lastName,
+      mobile: mobile ?? this.mobile,
+      workPhone: workPhone ?? this.workPhone,
+      email: email ?? this.email,
+      files: files ?? this.files,
+      extras: extras ?? this.extras,
+      cityId: cityId ?? this.cityId,
+      districtId: clearDistrict ? null : districtId ?? this.districtId,
+      neighborhoodId: clearDistrict || clearNeighborhood
+          ? null
+          : neighborhoodId ?? this.neighborhoodId,
+      remoteId: remoteId ?? this.remoteId,
+      shipmentId: shipmentId ?? this.shipmentId,
+      dataVersion: dataVersion ?? this.dataVersion,
+    );
+  }
+
+  bool get firmOk => firmType != null;
+
+  bool get taxIdOk {
+    final tax = taxId.replaceAll(RegExp(r'\D'), '');
+    return switch (taxIdType) {
+      DoaTaxIdType.vkn => tax.length == 10,
+      DoaTaxIdType.tckn => tax.length == 11,
+      null => false,
+    };
+  }
+
+  bool get businessOk {
+    final branchOk =
+        siteKind != DoaSiteKind.branch || branchName.trim().isNotEmpty;
+    return businessType != null &&
+        signName.trim().isNotEmpty &&
+        signName.length <= signLimit &&
+        legalName.trim().isNotEmpty &&
+        legalName.length <= legalLimit &&
+        taxIdOk &&
+        siteKind != null &&
+        branchOk;
+  }
+
+  bool get addressOk =>
+      city.trim().isNotEmpty &&
+      district.trim().isNotEmpty &&
+      neighborhood.trim().isNotEmpty &&
+      line.trim().isNotEmpty &&
+      lat != null &&
+      lng != null;
+
+  bool get contactOk =>
+      firstName.trim().isNotEmpty &&
+      lastName.trim().isNotEmpty &&
+      _digits(mobile).length >= 10 &&
+      email.contains('@') &&
+      email.contains('.');
+
+  bool get photosOk =>
+      files.containsKey(DoaSlot.storefrontSign) &&
+      files.containsKey(DoaSlot.storefrontEntrance);
+
+  bool get documentsOk {
+    if (firmType == null) return false;
+    return requiredSlots(firmType!).every(files.containsKey);
+  }
+
+  bool get ekbOk => files.containsKey(DoaSlot.ekB);
+
+  bool get canSubmit =>
+      firmOk &&
+      businessOk &&
+      addressOk &&
+      contactOk &&
+      photosOk &&
+      documentsOk &&
+      ekbOk;
+
+  List<({String title, bool ok, int step})> get checklist => [
+    (title: 'Firma tipi', ok: firmOk, step: 0),
+    (title: 'İşletme', ok: businessOk, step: 1),
+    (title: 'Adres ve konum', ok: addressOk, step: 2),
+    (title: 'Yetkili', ok: contactOk, step: 3),
+    (title: 'Dış cephe', ok: photosOk, step: 4),
+    (title: 'Evrak', ok: documentsOk, step: 5),
+    (title: 'EK-B', ok: ekbOk, step: 6),
+  ];
+}
+
+class DoaApplication {
+  const DoaApplication({
+    required this.id,
+    required this.clientId,
+    required this.number,
+    required this.status,
+    required this.form,
+    this.visitKind = DoaVisitKind.newRegistration,
+    this.issues = const [],
+    this.marks = const [],
+    this.receivedAtCenter,
+    this.unreachableSmsSentAt,
+    this.barcodePayload,
+    this.statusText,
+    this.timeline = const [],
+    this.allowedActions = const [],
+    this.rejectionReason,
+    this.shipmentId,
+    this.dataVersion,
+    this.updatedAt,
+    this.warnings = const [],
+  });
+
+  final String id;
+  final String clientId;
+  final String number;
+  final DoaStatus status;
+  final DoaDraft form;
+  final DoaVisitKind visitKind;
+  final List<DoaIssue> issues;
+  final List<DoaMark> marks;
+  final DateTime? receivedAtCenter;
+  final DateTime? unreachableSmsSentAt;
+  final String? barcodePayload;
+
+  /// Canlı: sunucunun durum etiketi (`statusLabel`). Varsa bu gösterilir.
+  final String? statusText;
+
+  /// Canlı: takip çizelgesi. Boşsa yerel dört grup çizilir.
+  final List<DoaStep> timeline;
+
+  /// Canlı: EDIT, SUBMIT. Boşsa salt okunur.
+  final List<String> allowedActions;
+  final String? rejectionReason;
+
+  /// Canlı: kanıt yükleme gönderisi.
+  final String? shipmentId;
+  final int? dataVersion;
+  final DateTime? updatedAt;
+
+  /// Canlı: kayıt başarılı ama dikkat (DOA_TAX_TITLE_MISMATCH vb.).
+  final List<String> warnings;
+
+  /// Sunucudan gelen kayıt mı?
+  bool get remote => shipmentId != null;
+
+  /// Nihai onay / 5021 öncesi evrak kuryede muhafazada.
+  bool get custodyWithCourier =>
+      !remote && statusIsOpen(status) && groupOf(status) != DoaGroup.physical;
+
+  bool get commissionStarted =>
+      receivedAtCenter != null || _commissionStatuses.contains(status);
+
+  String get barcode => barcodePayload ?? number;
+
+  String get place {
+    final district = form.district.trim();
+    final city = form.city.trim();
+    if (district.isEmpty) return city;
+    if (city.isEmpty) return district;
+    return '$district / $city';
+  }
+
+  String get title {
+    final sign = form.signName.trim();
+    if (sign.isNotEmpty) return sign;
+    return form.legalName.trim();
+  }
+
+  DoaApplication copyWith({
+    DoaStatus? status,
+    DoaDraft? form,
+    DoaVisitKind? visitKind,
+    List<DoaIssue>? issues,
+    List<DoaMark>? marks,
+    DateTime? receivedAtCenter,
+    String? barcodePayload,
+  }) {
+    return DoaApplication(
+      id: id,
+      clientId: clientId,
+      number: number,
+      status: status ?? this.status,
+      form: form ?? this.form,
+      visitKind: visitKind ?? this.visitKind,
+      issues: issues ?? this.issues,
+      marks: marks ?? this.marks,
+      receivedAtCenter: receivedAtCenter ?? this.receivedAtCenter,
+      unreachableSmsSentAt: unreachableSmsSentAt,
+      barcodePayload: barcodePayload ?? this.barcodePayload,
+      statusText: statusText,
+      timeline: timeline,
+      allowedActions: allowedActions,
+      rejectionReason: rejectionReason,
+      shipmentId: shipmentId,
+      dataVersion: dataVersion,
+      updatedAt: updatedAt,
+      warnings: warnings,
+    );
+  }
+}
+
+class DoaCounts {
+  const DoaCounts({
+    required this.active,
+    required this.done,
+    required this.returned,
+    required this.pending,
+  });
+
+  final int active;
+  final int done;
+  final int returned;
+  final int pending;
+}
+
+typedef DoaOption = ({String code, String label});
+
+/// Demo kataloğu. Canlıda liste `courier-doa/config.businessTypes`'tan gelir;
+/// ilk altısı sihirbazda hap olarak, gerisi "Diğer" listesinde görünür.
+const doaDemoBusinessTypes = <DoaOption>[
+  (code: 'RESTAURANT', label: 'Restoran'),
+  (code: 'CAFE', label: 'Kafe'),
+  (code: 'KIOSK', label: 'Büfe'),
+  (code: 'FAST_FOOD', label: 'Fast Food'),
+  (code: 'HOTEL', label: 'Otel'),
+  (code: 'MARKET', label: 'Market'),
+  (code: 'BAKKAL', label: 'Bakkal'),
+  (code: 'PATISSERIE', label: 'Pastane'),
+  (code: 'CAFETERIA', label: 'Kafeterya'),
+  (code: 'TEA_GARDEN', label: 'Çay bahçesi'),
+  (code: 'BAR_PUB', label: 'Bar / Pub'),
+  (code: 'CANTEEN', label: 'Kantin'),
+];
+
+const doaStepTitles = [
+  'Firma tipi',
+  'İşletme',
+  'Adres',
+  'Yetkili',
+  'Dış cephe',
+  'Evrak',
+  'EK-B',
+  'Özet',
+];
+
+const _commissionStatuses = {
+  DoaStatus.physical5022,
+  DoaStatus.physical5023,
+  DoaStatus.physical5024,
+  DoaStatus.physical5025,
+};
+
+const _doneStatuses = {DoaStatus.physical5025};
+
+const _closedStatuses = {
+  DoaStatus.rejected,
+  DoaStatus.withdrawn,
+  DoaStatus.physical5025,
+};
+
+List<DoaSlot> requiredSlots(DoaFirmType type) => switch (type) {
+  DoaFirmType.sole => [DoaSlot.taxPlate, DoaSlot.idCombined],
+  DoaFirmType.legal => [
+    DoaSlot.taxPlate,
+    DoaSlot.signatureCircular,
+    DoaSlot.tradeRegistry,
+  ],
+};
+
+List<DoaSlot> optionalSlots(DoaFirmType type) => switch (type) {
+  DoaFirmType.sole => [DoaSlot.extra],
+  DoaFirmType.legal => [DoaSlot.activityCertificate, DoaSlot.extra],
+};
+
+String slotLabel(DoaSlot slot) => switch (slot) {
+  DoaSlot.taxPlate => 'Vergi levhası',
+  DoaSlot.idCombined => 'Kimlik, ön ve arka (tek kare)',
+  DoaSlot.signatureCircular => 'İmza sirküleri',
+  DoaSlot.tradeRegistry => 'Ticaret sicil gazetesi',
+  DoaSlot.activityCertificate => 'Faaliyet belgesi',
+  DoaSlot.ekB => 'İmzalı EK-B',
+  DoaSlot.branchList => 'Şube listesi',
+  DoaSlot.storefrontSign => 'Tabela fotoğrafı',
+  DoaSlot.storefrontEntrance => 'Giriş fotoğrafı',
+  DoaSlot.extra => 'Ek evrak',
+};
+
+String slotHint(DoaSlot slot) => switch (slot) {
+  DoaSlot.idCombined =>
+    'Ön ve arka yüz aynı karede, kırpılmadan ve okunaklı olmalı.',
+  DoaSlot.activityCertificate =>
+    'Opsiyonel. Dijigoo dosyasında durur. DBYS faaliyet alanına yazılmaz.',
+  DoaSlot.branchList => 'Opsiyonel.',
+  DoaSlot.ekB => 'İmzalı iş birliği beyannamesi zorunludur.',
+  _ => '',
+};
+
+String statusLabel(DoaStatus status) => switch (status) {
+  DoaStatus.draft => 'Taslak',
+  DoaStatus.visitReceived => 'Kayıt alındı',
+  DoaStatus.digitalReview => 'Kontrol bekliyor',
+  DoaStatus.needsDocument => 'İade / düzeltme',
+  DoaStatus.digitalApproved => 'Dijital kontrol onaylandı',
+  DoaStatus.agentCall => 'Agent araması',
+  DoaStatus.dbysInProgress => 'DBYS sürecinde',
+  DoaStatus.inReview => 'İnceleniyor',
+  DoaStatus.approved => 'Onaylandı',
+  DoaStatus.physical5021 => '5021 · Merkeze transfer bekliyor',
+  DoaStatus.physical5022 => '5022 · Merkezde teslim alındı',
+  DoaStatus.physical5023 => '5023 · Fiziki kontrol bekliyor',
+  DoaStatus.physical5024 => '5024 · Evrak hazırlanıyor',
+  DoaStatus.physical5025 => '5025 · Evrak REMPeople’a teslim edildi',
+  DoaStatus.rejected => 'Reddedildi',
+  DoaStatus.withdrawn => 'Vazgeçildi',
+};
+
+DoaGroup groupOf(DoaStatus status) => switch (status) {
+  DoaStatus.draft || DoaStatus.visitReceived => DoaGroup.field,
+  DoaStatus.digitalReview ||
+  DoaStatus.needsDocument ||
+  DoaStatus.digitalApproved => DoaGroup.digital,
+  DoaStatus.physical5021 ||
+  DoaStatus.physical5022 ||
+  DoaStatus.physical5023 ||
+  DoaStatus.physical5024 ||
+  DoaStatus.physical5025 => DoaGroup.physical,
+  _ => DoaGroup.application,
+};
+
+String groupTitle(DoaGroup group) => switch (group) {
+  DoaGroup.field => 'Saha',
+  DoaGroup.digital => 'Dijital kontrol',
+  DoaGroup.application => 'Başvuru',
+  DoaGroup.physical => 'Fiziksel form',
+};
+
+String groupDetail(DoaGroup group, DoaStatus status) {
+  if (groupOf(status) != group) {
+    if (group.index < groupOf(status).index) {
+      return switch (group) {
+        DoaGroup.field => 'Kayıt alındı',
+        DoaGroup.digital => 'Kontrol tamam',
+        DoaGroup.application => 'Başvuru ilerledi',
+        DoaGroup.physical => '',
+      };
+    }
+    return '';
+  }
+  return statusLabel(status);
+}
+
+bool statusIsOpen(DoaStatus status) => !_closedStatuses.contains(status);
+
+bool statusIsDone(DoaStatus status) => _doneStatuses.contains(status);
+
+bool sameBusiness(DoaDraft a, DoaDraft b) {
+  final taxA = a.taxId.replaceAll(RegExp(r'\D'), '');
+  final taxB = b.taxId.replaceAll(RegExp(r'\D'), '');
+  if (taxA.isEmpty || taxA != taxB) return false;
+  if (a.siteKind == DoaSiteKind.branch || b.siteKind == DoaSiteKind.branch) {
+    return a.branchName.trim().toLowerCase() ==
+        b.branchName.trim().toLowerCase();
+  }
+  return true;
+}
+
+String formatMobile(String raw) {
+  final d = _digits(raw);
+  final local = d.startsWith('90') && d.length >= 12 ? d.substring(2) : d;
+  final body = local.startsWith('0') ? local.substring(1) : local;
+  if (body.length < 10) return raw.trim();
+  final n = body.substring(0, 10);
+  return '(0${n.substring(0, 3)}) ${n.substring(3, 6)} ${n.substring(6, 8)} ${n.substring(8)}';
+}
+
+String _digits(String raw) => raw.replaceAll(RegExp(r'\D'), '');
