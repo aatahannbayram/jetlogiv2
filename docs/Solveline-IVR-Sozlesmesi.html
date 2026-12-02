@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Solveline SMS / CALL / IVR sözleşmesi</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    color: #142033;
+    font: 11pt/1.45 "Source Sans 3", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  h1 { font-size: 18pt; line-height: 1.2; margin: 0 0 4px; }
+  h2 { font-size: 13pt; margin: 18px 0 6px; page-break-after: avoid; }
+  p { margin: 0 0 8px; }
+  .meta { color: #4b5b73; font-size: 9.5pt; margin-bottom: 12px; }
+  .note {
+    background: #f4f7fb;
+    border-left: 3px solid #1d4e89;
+    padding: 8px 10px;
+    margin: 8px 0 12px;
+    font-size: 10pt;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 10pt; }
+  th, td { border: 1px solid #d5deea; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef3f9; }
+  pre {
+    background: #0f1724;
+    color: #e8eef8;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font: 8.6pt/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 6px 0 10px;
+    page-break-inside: avoid;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 9.5pt; }
+  ul { margin: 4px 0 8px; padding-left: 18px; }
+  li { margin: 2px 0; }
+</style>
+</head>
+<body>
+<h1>Solveline SMS / CALL / IVR sözleşmesi</h1>
+<p class="meta">Dijigoo · 2 Aralık 2026 · Kaynak: docs/09-solveline.md ve packages/contracts/src/ivr.ts</p>
+<div class="note">
+İki yön vardır. Biz Solveline’ı ararız. Sesli asistan bizim API’yi arar.
+Örnek JSON’lar canlı gönderi değildir. <code>DGO-8841</code> ve <code>905321110026</code> doküman örneğidir.
+Inbound taban <code>kurye.dijigoo.com</code> şu an 404 döner; tokensız istek 401 olunca bağlanır.
+</div>
+<p>Ortak: gönderen <strong>JETLOGI</strong>, arayan hat <strong>902129458966</strong>, numara <code>90</code> ile, artı yok. <code>variable</code> ayracı <code>@</code>. Boş alan <code>-</code>. 911, 991 ve 992 kullanılmaz. Firma <code>id=1</code>.</p>
+
+<h2>1. SMS — biz Solveline’ı ararız</h2>
+<p><code>POST https://smslogin.nac.com.tr:9588/sms/create</code><br />
+Auth: HTTP Basic (<code>SOLVELINE_SMS_USER</code> / <code>SOLVELINE_SMS_PASSWORD</code>)</p>
+<pre>{
+  "type": 1,
+  "sendingType": 0,
+  "title": "smsapi",
+  "content": "metin",
+  "number": "905321110026",
+  "encoding": 0,
+  "sender": "JETLOGI"
+}</pre>
+<p>Türkçe karakter varsa <code>encoding: 1</code>.</p>
+
+<h2>2. Arama — biz Solveline’ı ararız</h2>
+<p><code>POST https://capi.ncvav.com/call/call</code><br />
+Auth: header <code>token: &lt;SOLVELINE_CALL_TOKEN&gt;</code></p>
+<p>Anında cevap: <code>callinfo[0].status = "1"</code> kuyruğa alındı, <code>uniqueid</code> döner. Değilse 503.</p>
+<p><strong>Maskeli arama</strong> (<code>OUTBOUND</code>). Önce kurye, açınca alıcı. Alıcıya 0212 945 89 66 görünür. Kayıt alınır.</p>
+<pre>{
+  "application": "OUTBOUND",
+  "destination": "90532ALICI",
+  "callerid": "902129458966",
+  "responseurl": "https://kurye.dijigoo.com/api/mobile/v1/webhooks/solveline/call?token=…",
+  "variable": "maskeli-oturum-uuid",
+  "vmdetect": "0",
+  "caller": { "1": "90532KURYE" }
+}</pre>
+<p><strong>993 randevu</strong> (<code>DYNAMIC</code>). Yalnız alıcı aranır. Kurye bağlanmaz. Ses kaydı yok.</p>
+<pre>{
+  "application": "DYNAMIC",
+  "destination": "993",
+  "callerid": "902129458966",
+  "responseurl": "",
+  "variable": "1@tr@22 Nisan 2026 Pazartesi@MALATYA / YESILYURT",
+  "vmdetect": "0",
+  "caller": { "1": "90532ALICI" }
+}</pre>
+<p>Metin: “Merhaba, JetLogi. {tarih} tarihinde {il ilçe} bölgesine teslimatımız var. Kuryemiz yola çıktığında sizi arayacağız. İyi günler.”</p>
+<p><strong>994 kapı kodu</strong> (<code>DYNAMIC</code>). Yalnız alıcı. Ses kaydı yok.</p>
+<pre>{
+  "application": "DYNAMIC",
+  "destination": "994",
+  "callerid": "902129458966",
+  "responseurl": "",
+  "variable": "1@tr@123456",
+  "vmdetect": "0",
+  "caller": { "1": "90532ALICI" }
+}</pre>
+<p>Metin: “Merhaba, JetLogi teslimat kodunuz. Kod: {rakam rakam}. Bu kodu kuryenizle paylaşın.”</p>
+
+<h2>3. Çağrı bitişi — Solveline bizi arar</h2>
+<p><code>POST https://kurye.dijigoo.com/api/mobile/v1/webhooks/solveline/call?token=&lt;SOLVELINE_WEBHOOK_SECRET&gt;</code></p>
+<p>Bearer ile karışmaz. Eşleşme <code>uniqueid</code> veya <code>variable</code>. Aynı çağrı tekrar gelirse yok sayılır. <code>status: ANSWER</code> ve uygulama <code>OUTBOUND</code> ise kayıt kopyalanır. 993 ve 994 için kayıt istenmez.</p>
+
+<h2>4. Ses kaydı — biz Solveline’ı ararız</h2>
+<p><code>POST https://capi.ncvav.com/reports/getrecording</code><br />
+Auth: header <code>token</code>. Gövde: <code>uniqueid</code> ve <code>startdate</code> = <code>enddate</code> = çağrı günü (İstanbul). En fazla 1 ay. Dönen URL süreli; hemen S3’e alınır. Kurye uygulamasına gitmez.</p>
+
+<h2>5. Sesli asistan — Solveline bizi arar</h2>
+<p>Taban: <code>https://kurye.dijigoo.com/api/mobile</code><br />
+Auth: <code>Authorization: Bearer &lt;SOLVELINE_INBOUND_TOKEN&gt;</code></p>
+<p>Kurye JWT değildir. Tokensız veya yanlış token 401. Kurye cep numarası, IBAN ve TCKN dönmez. <code>etaConfirmed</code> false ise saati müşteriye söyleme. Aynı telefonda birden fazla gönderi <code>shipments[]</code> içinde, açık olanlar önce.</p>
+
+<p><strong>Açık gönderiler</strong> — <code>GET /v1/ivr/shipments?phone=905321110026</code></p>
+<pre>{
+  "shipments": [
+    {
+      "reference": "DGO-8841",
+      "company": "JetLogi",
+      "status": "IN_PROGRESS",
+      "custodyAt": "2026-09-14T08:12:00+03:00",
+      "etaConfirmed": false,
+      "slotEndAt": "2026-09-14T18:00:00+03:00",
+      "deliveredAt": null,
+      "courierName": "Ruken Turhan",
+      "agencyName": "Guney / Denizli"
+    }
+  ]
+}</pre>
+
+<p><strong>Gönderi detayı</strong> — <code>customerPhone</code> yalnız burada.<br />
+<code>GET /v1/ivr/shipments/DGO-8841</code></p>
+<pre>{
+  "reference": "DGO-8841",
+  "customerPhone": "905321110026",
+  "company": "JetLogi",
+  "status": "IN_PROGRESS",
+  "custodyAt": "2026-09-14T08:12:00+03:00",
+  "etaConfirmed": false,
+  "slotEndAt": "2026-09-14T18:00:00+03:00",
+  "deliveredAt": null,
+  "courierName": "Ruken Turhan",
+  "agencyName": "Guney / Denizli"
+}</pre>
+
+<p><strong>Ticket</strong> — <code>kind</code>: <code>expedite</code> veya <code>support</code>.<br />
+<code>POST /v1/ivr/shipments/DGO-8841/tickets</code></p>
+<pre>{ "kind": "expedite", "note": "Musteri IVR hizlandirma" }</pre>
+<pre>{ "ticketReference": "TCK-20260914-AB12C", "status": "open" }</pre>
+
+<p><strong>Tuş sonucu</strong> — <code>selection</code>: <code>confirm</code>, <code>reschedule</code>, <code>cancel</code>, <code>no_input</code>, <code>invalid</code>. Aynı <code>uniqueId</code> tekrar gelirse <code>duplicate: true</code>.<br />
+<code>POST /v1/ivr/results</code></p>
+<pre>{
+  "uniqueId": "111-55849811574444.1",
+  "variable": "9@tr@123456",
+  "selection": "confirm",
+  "dtmf": "1",
+  "calledAt": "2026-09-14T10:12:00+03:00"
+}</pre>
+<pre>{ "uniqueId": "111-55849811574444.1", "selection": "confirm", "duplicate": false }</pre>
+</body>
+</html>
