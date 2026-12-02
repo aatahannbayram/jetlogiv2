@@ -62,8 +62,8 @@ test('DYNAMIC IVR ses kaydi kopyalanmaz', () => {
   assert.equal(shouldCopyRecording('OUTBOUND'), true);
 });
 
-test('850 DID alici GSM degil', () => {
-  assert.equal(SOLVELINE_DID_E164.startsWith('+90850'), true);
+test('arayan hat alici GSM degil', () => {
+  assert.equal(SOLVELINE_DID_E164.startsWith('+90212'), true);
   assert.notEqual(SOLVELINE_DID_E164, '+905321110026');
 });
 

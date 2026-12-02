@@ -18,7 +18,7 @@ Canli 993/994 ve click-to-call ancak su env dolunca acilir:
 - `SMS_PROVIDER=solveline` ve/veya `MASKED_CALL_PROVIDER=solveline`
 - `SOLVELINE_CALL_TOKEN`
 - `SOLVELINE_FIRMA_ID=1` (IVR yoksa 503)
-- `SOLVELINE_CALLER_ID=908504808538` (varsayilan bu)
+- `SOLVELINE_CALLER_ID=902129458966` (varsayilan bu)
 - `SOLVELINE_IVR_APPOINTMENT_DEST=993`
 - `SOLVELINE_IVR_OTP_DEST=994`
 
@@ -72,7 +72,7 @@ SMS_PROVIDER=solveline
 SOLVELINE_CALL_TOKEN=...
 SOLVELINE_FIRMA_ID=1
 SOLVELINE_IVR_OTP_DEST=994
-SOLVELINE_CALLER_ID=908504808538
+SOLVELINE_CALLER_ID=902129458966
 ```
 
 2. API ayakta, DB migrate (`0007`, `0008`).
@@ -88,7 +88,7 @@ curl -sS -X POST "$API/v1/tasks/$TASK_ID/otp/send" \
 
 `stepKey` o gorevin `OTP_VERIFY` adimi olmali.
 
-Beklenen: 850 DID'den arama; "JetLogi teslimat kodunuz" + rakamlar;
+Beklenen: 0212 945 89 66'dan arama; "JetLogi teslimat kodunuz" + rakamlar;
 ses kaydi yok; Solveline logunda satir var. 503 = `SOLVELINE_FIRMA_ID` bos
 veya token/cikis IP.
 
@@ -101,10 +101,9 @@ curl -sS -X POST "https://capi.ncvav.com/call/call" \
   -d '{
     "application": "DYNAMIC",
     "destination": "994",
-    "callerid": "908504808538",
+    "callerid": "902129458966",
     "responseurl": "",
     "variable": "1@tr@123456",
-    "priority": "0",
     "vmdetect": "0",
     "caller": { "1": "90XXXXXXXXXX" }
   }'
@@ -123,10 +122,9 @@ curl -sS -X POST "https://capi.ncvav.com/call/call" \
   -d '{
     "application": "DYNAMIC",
     "destination": "993",
-    "callerid": "908504808538",
+    "callerid": "902129458966",
     "responseurl": "",
     "variable": "1@tr@22 Nisan 2026 Pazartesi@MALATYA / YESILYURT",
-    "priority": "0",
     "vmdetect": "0",
     "caller": { "1": "90XXXXXXXXXX" }
   }'

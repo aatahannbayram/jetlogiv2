@@ -52,7 +52,7 @@ export interface RecordingLookup {
 }
 
 const DEFAULT_CALL_BASE = 'https://capi.ncvav.com';
-const DEFAULT_CALLER_ID = '908504808538';
+const DEFAULT_CALLER_ID = '902129458966';
 
 /** Empty IVR slots are ASCII hyphen, never U+2014. */
 export const IVR_EMPTY = '-';
@@ -258,7 +258,6 @@ export class SolvelineCallClient {
       callerid: callerId,
       responseurl: input.responseUrl ?? '',
       variable: input.variable,
-      priority: '0',
       vmdetect: '0',
       caller: { '1': input.caller1 },
     };

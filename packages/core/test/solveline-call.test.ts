@@ -48,7 +48,7 @@ test('parseOriginateResult uniqueid ve variable okur', () => {
       company: 'TEKLIFBILSM',
       application: 'TRUNK',
       status: 'ANSWER',
-      caller: '908504808538',
+      caller: '902129458966',
       callee: '905301230544',
       uniqueid: '111-55849811574444.1',
       variable: 'sess-1',
@@ -86,7 +86,7 @@ test('click-to-call: caller.1 kurye, destination alici, uniqueid status 1', asyn
     {
       SOLVELINE_CALL_BASE_URL: 'https://capi.example.test',
       SOLVELINE_CALL_TOKEN: 'test-token',
-      SOLVELINE_CALLER_ID: '908504808538',
+      SOLVELINE_CALLER_ID: '902129458966',
       SOLVELINE_CALL_WEBHOOK_URL: 'https://api.example.test/v1/webhooks/solveline/call',
       SOLVELINE_WEBHOOK_SECRET: 'webhook-secret-16ch',
     },
@@ -105,8 +105,13 @@ test('click-to-call: caller.1 kurye, destination alici, uniqueid status 1', asyn
   assert.equal(req.body.application, 'OUTBOUND');
   assert.equal(req.body.destination, '905321110026');
   assert.equal((req.body.caller as { '1': string })['1'], '905074084007');
-  assert.equal(req.body.callerid, '908504808538');
+  assert.equal(req.body.callerid, '902129458966');
   assert.match(String(req.body.responseurl), /token=webhook-secret-16ch/);
+  // Solveline 2026-12 formati: tam olarak bu alanlar, fazlasi yok.
+  assert.deepEqual(Object.keys(req.body).sort(), [
+    'application', 'caller', 'callerid', 'destination', 'responseurl', 'variable', 'vmdetect',
+  ]);
+  assert.equal(req.body.vmdetect, '0');
 });
 
 test('IVR DYNAMIC: destination 994, caller.1 yalniz alici', async () => {

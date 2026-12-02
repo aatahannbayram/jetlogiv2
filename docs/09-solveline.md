@@ -14,7 +14,7 @@ ortam degiskeninde (`.env`). Yerel/demo varsayilan saglayici `mock`.
 | SMS `/sms/create` | `smslogin.nac.com.tr:9588` | HTTP Basic (`SOLVELINE_SMS_USER` / `SOLVELINE_SMS_PASSWORD`) |
 | CALL `/call/call`, kayit `/reports/getrecording` | `capi.ncvav.com` | header `token` (`SOLVELINE_CALL_TOKEN`) |
 
-Gonderen basligi **JETLOGI**, DID **908504808538**.
+Gonderen basligi **JETLOGI**, DID **902129458966**.
 
 ### SMS / OTP
 
@@ -28,7 +28,7 @@ Kurye **Ara** der.
 
 - `caller.1` = kurye GSM (ilk bacak)
 - `destination` = alici GSM (kurye acinca)
-- `callerid` = 850 DID
+- `callerid` = arayan hat (0212 945 89 66)
 - `variable` = `masked_call_sessions.id`
 - `responseurl` = `SOLVELINE_CALL_WEBHOOK_URL` (+ `token` query)
 
@@ -80,7 +80,7 @@ paylasin.*
 
 Ornek `variable`: `1@tr@123456`
 
-`callerid` `908504808538`. Bos slot ASCII tire `-` (U+2014 yok).
+`callerid` `902129458966`. Bos slot ASCII tire `-` (U+2014 yok).
 993 kendi GSM ile test edilebilir.
 
 `SOLVELINE_FIRMA_ID` bossa IVR kapalidir (canlida `1`). OTP kanal `ivr`
@@ -232,7 +232,7 @@ olanlar once. IVR hangisini okuyacagina karar verir.
 | `SOLVELINE_SMS_*` | SMS host + Basic |
 | `SOLVELINE_CALL_TOKEN` | Ses token (prod, suresiz, koleksiyon guncel) |
 | `SOLVELINE_CALL_WEBHOOK_URL` / `SOLVELINE_WEBHOOK_SECRET` | Bitis POST |
-| `SOLVELINE_CALLER_ID` | `908504808538` |
+| `SOLVELINE_CALLER_ID` | `902129458966` |
 | `SOLVELINE_FIRMA_ID` | Canlida `1` (Solveline). Bos = IVR kapali |
 | `SOLVELINE_IVR_APPOINTMENT_DEST` / `SOLVELINE_IVR_OTP_DEST` | 993 / 994 |
 | `SOLVELINE_INBOUND_TOKEN` | Sesli asistan Bearer |

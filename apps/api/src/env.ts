@@ -61,7 +61,7 @@ const EnvSchema = z.object({
   SOLVELINE_CALL_TOKEN: optionalString,
   SOLVELINE_CALL_WEBHOOK_URL: optionalUrl(),
   SOLVELINE_WEBHOOK_SECRET: optionalString,
-  SOLVELINE_CALLER_ID: z.preprocess(emptyToUndef, z.string().default('908504808538')),
+  SOLVELINE_CALLER_ID: z.preprocess(emptyToUndef, z.string().default('902129458966')),
   /** Bos ise DYNAMIC IVR (993/994) kapali. Solveline JetLogi hesabi: firma id=1. 911/991/992 kullanilmaz. */
   SOLVELINE_FIRMA_ID: optionalString,
   SOLVELINE_IVR_APPOINTMENT_DEST: z.preprocess(emptyToUndef, z.string().default('993')),

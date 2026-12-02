@@ -3,8 +3,8 @@ import { decryptField, normalizeE164 } from '@dijigoo/core';
 /** Placeholder DID the handset dials. Never the recipient MSISDN. */
 export const MOCK_PROXY_MSISDN = '+908500000026';
 
-/** Live 850 DID shown to the customer; never a personal GSM. */
-export const SOLVELINE_DID_E164 = '+908504808538';
+/** Live caller ID (0212 945 89 66) shown to the customer; never a personal GSM. */
+export const SOLVELINE_DID_E164 = '+902129458966';
 
 /** Proxy the courier dials. Must not equal the stored recipient number. */
 export function proxyDialNumber(recipientMsisdn: string): string {

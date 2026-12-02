@@ -237,7 +237,7 @@ export const MaskedCallResponse = z
      * must not open `tel:`. `dial`: mock / fallback; app may dial dialNumber.
      */
     mode: z.enum(['originated', 'dial']).default('dial'),
-    /** Present in dial mode. Originated may echo the 850 DID for display. */
+    /** Present in dial mode. Originated may echo the Solveline caller ID for display. */
     dialNumber: z.string().optional(),
     sessionId: Uuid,
     expiresAt: Timestamp,
