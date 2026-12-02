@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'build', 'web');
-const upstream = process.env.API_UPSTREAM ?? 'api-mobile.preprod.jetdiji.com';
+const upstream = process.env.API_UPSTREAM ?? 'api-mobile.dijigoo.com';
 const port = Number(process.argv[2] ?? 8088);
 // Yalnız bu Mac'ten erişilsin; yerel ağdaki başka cihazlar oturum isteklerini göremesin.
 const host = process.env.HOST ?? '127.0.0.1';

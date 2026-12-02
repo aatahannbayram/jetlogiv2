@@ -1,8 +1,12 @@
 # Solveline SMS / CALL / IVR
 
 Cift yonlu entegrasyon. Biz Solveline'i SMS, click-to-call, DYNAMIC IVR ve
-kayit icin cagiririz; sesli asistan gonderi sorgu ve hizlandirma ticket icin
-bizim API'yi cagirir.
+kayit icin cagiririz; sesli asistan gonderi sorgu ve ticket icin santral
+API'sini (`api-ivr.dijigoo.com`) cagirir.
+
+Canlida giden istekler Ruken'in backend'inden (`api-mobile.dijigoo.com`,
+`courier-tasks/{id}/call` ve `/otp`) cikar. Asagidaki `apps/api` yollari ayni
+format icin referanstir. Ruken devir notu: `docs/18-solveline-ruken-devir.md`.
 
 Secret, Postman koleksiyonu ve canli token git'e girmez. Degerler yalniz
 ortam degiskeninde (`.env`). Yerel/demo varsayilan saglayici `mock`.
@@ -90,138 +94,52 @@ bu client'i cagirir. Firma id yoksa 503.
 
 Numara arandiginda arayana bu kayit dinletilir: `docs/audio/jetlogicmgiris.wav` cagri merkezi, `docs/audio/jetlogimerkezgrs.wav` merkez. `docs/12-santral-anons.md` yalniz ne dendiginin notu. 993 / 994 `variable` ve `shouldCopyRecording` degismez. DYNAMIC IVR sesi yine kopyalanmaz.
 
-## Inbound (Solveline -> biz)
+## Inbound (Solveline -> Dijigoo): santral API
 
-Sesli asistan. Kurye JWT ve panel `x-service-token` degildir.
-
-**Taban URL**
+Sesli asistan ve IVR artik **Ruken'in santral API'sine** baglanir. Bu repodaki
+`apps/api` icindeki `/v1/ivr/*` uclari (`kurye.dijigoo.com/api/mobile`) eski
+taslaktir, canlida yoktur ve kullanilmaz.
 
 | Ortam | Taban |
 |---|---|
-| Uretim | `https://kurye.dijigoo.com/api/mobile` |
-| Yerel | `http://localhost:3001` |
+| Canli | `https://api-ivr.dijigoo.com/api/ivr/v1` |
 
-**Bearer (tum GET/POST)**
+Sozlesme: `https://api-ivr.dijigoo.com/swagger/` (`santral.yaml`, 02.12.2026'da
+v1.3.2) ve `santral-guide.html`. Alan ve kural detayi icin tek kaynak orasidir;
+burada kopyasi tutulmaz.
 
-```
-Authorization: Bearer <SOLVELINE_INBOUND_TOKEN>
-Accept: application/json
-Content-Type: application/json
-```
+Kimlik: her istekte `Authorization: Bearer <token>`. Token'i Dijigoo (Ruken)
+uretir ve Solveline'a git disi kanaldan verir; istenirse santral cikis IP'leri
+izin listesine alinir. Tokensiz istek `401` JSON doner (yayin kontrolu).
 
-Token'i biz uretiriz, API env `SOLVELINE_INBOUND_TOKEN`. Ayni degeri
-Solveline'a git disi kanaldan veririz. Git / Postman / bu dosyaya yazilmaz.
-Bos veya yanlis token = 401. Rate limit + audit (`support.ticket_created`).
+| Uc | Is | Durum |
+|---|---|---|
+| `GET /shipments?phone=` | Numaraya kayitli gonderiler (acik olanlar once, en fazla 10) | |
+| `GET /shipments/{reference}` | Gonderi detayi; `callerPhone` / `verifyName` / `verifyDistrict` ile dogrulama seviyesi | |
+| `POST /shipments/{reference}/tickets` | Talep: `expedite`, `support`, `complaint`, `delivery_issue`, `address`, `redelivery`, `cancel` | |
+| `POST /calls/{callId}/handoff` | Canli temsilciye devir ozeti | AI agent, Hande karari bekliyor |
+| `POST /calls/{callId}/outcome` | AI gorusme sonucu | AI agent, Hande karari bekliyor |
+| `POST /calls/{callId}/survey` | Gorusme sonu anketi | Anket, Hande karari bekliyor |
+| `POST /contact-preferences` | Beni aramayin | |
 
-```
-openssl rand -hex 32
-```
+Ilkeler (sozlesmede ayrintili): kurye telefonu, alicinin telefonu, adi ve
+ilcesi donmez; `slotEndAt` kesin saat degil son tarihtir; dogrulama seviyesi
+yetmezse detay donmez (`detailHidden: true`).
 
-Cikan degeri sunucuda `SOLVELINE_INBOUND_TOKEN=` olarak koyun; Solveline'a
-ayni metni verin.
+## Tokenlar
 
-| Metod | Tam yol (uretim) |
-|---|---|
-| GET | `https://kurye.dijigoo.com/api/mobile/v1/ivr/shipments?phone=90532…` |
-| GET | `https://kurye.dijigoo.com/api/mobile/v1/ivr/shipments/{reference}` |
-| POST | `https://kurye.dijigoo.com/api/mobile/v1/ivr/shipments/{reference}/tickets` |
-| POST | `https://kurye.dijigoo.com/api/mobile/v1/ivr/results` |
+Degerler git'e, dokumana ve sohbete yazilmaz; yalniz sunucu env'inde durur.
 
-Cagri bitis webhook'u ayri token: `POST …/v1/webhooks/solveline/call?token=`
-(`SOLVELINE_WEBHOOK_SECRET`). Inbound Bearer ile karistirma.
+| Token | Yon | Kim uretir / nerede | Durum |
+|---|---|---|---|
+| `SOLVELINE_CALL_TOKEN` | Biz -> Solveline (`capi.ncvav.com`, header `token`) | Solveline verir; Ruken'in backend env'i | 02.12.2026 yenilendi (32 karakter). Aramasiz dogrulandi; 0212 hattiyla OUTBOUND test basarili |
+| Santral Bearer | Solveline -> Dijigoo (`api-ivr.dijigoo.com`) | Dijigoo (Ruken) uretir, Solveline'a verir | api-ivr tarafinda; bu repoda yok |
+| `SOLVELINE_WEBHOOK_SECRET` | Solveline -> cagri bitis webhook'u (`?token=`) | Biz uretiriz | Webhook'u isleyen backend'de |
+| SMS Basic (`SOLVELINE_SMS_USER` / `_PASSWORD`) | Biz -> Solveline SMS | Solveline verir | Degismedi |
 
-Alanlar (yoksa `null`, uydurma yok):
-
-- `reference`, `company` (tenant veya attributes), `status`
-- `custodyAt` (zimmet `acquiredAt`)
-- `slotEndAt` = `tasks.slot_end_at` (teslim penceresi; yoksa `null`)
-- `etaConfirmed` (T02). Simdilik `false`: saati musteriye soyleme. Pencere
-  dolu olsa da taahhut degildir.
-- `deliveredAt` yalniz `COMPLETED` + `finalizedAt`
-- `courierName`, `agencyName` (sube). **Kurye MSISDN ve IBAN/TCKN donulmez (T04, T11).**
-- `customerPhone` yalniz GET by-reference.
-
-### Ornek
-
-```
-GET https://kurye.dijigoo.com/api/mobile/v1/ivr/shipments?phone=905321110026
-Authorization: Bearer <SOLVELINE_INBOUND_TOKEN>
-```
-
-```json
-{
-  "shipments": [
-    {
-      "reference": "DGO-8841",
-      "company": "JetLogi",
-      "status": "IN_PROGRESS",
-      "custodyAt": "2026-09-14T08:12:00+03:00",
-      "etaConfirmed": false,
-      "slotEndAt": "2026-09-14T18:00:00+03:00",
-      "deliveredAt": null,
-      "courierName": "Ruken Turhan",
-      "agencyName": "Guney / Denizli"
-    }
-  ]
-}
-```
-
-```
-GET https://kurye.dijigoo.com/api/mobile/v1/ivr/shipments/DGO-8841
-Authorization: Bearer <SOLVELINE_INBOUND_TOKEN>
-```
-
-```json
-{
-  "reference": "DGO-8841",
-  "customerPhone": "905321110026",
-  "company": "JetLogi",
-  "status": "IN_PROGRESS",
-  "custodyAt": "2026-09-14T08:12:00+03:00",
-  "etaConfirmed": false,
-  "slotEndAt": "2026-09-14T18:00:00+03:00",
-  "deliveredAt": null,
-  "courierName": "Ruken Turhan",
-  "agencyName": "Guney / Denizli"
-}
-```
-
-```
-POST https://kurye.dijigoo.com/api/mobile/v1/ivr/shipments/DGO-8841/tickets
-Authorization: Bearer <SOLVELINE_INBOUND_TOKEN>
-Content-Type: application/json
-```
-
-```json
-{ "kind": "expedite", "note": "Musteri IVR hizlandirma" }
-```
-
-```json
-{ "ticketReference": "TCK-20260914-AB12C", "status": "open" }
-```
-
-```
-POST https://kurye.dijigoo.com/api/mobile/v1/ivr/results
-Authorization: Bearer <SOLVELINE_INBOUND_TOKEN>
-Content-Type: application/json
-```
-
-```json
-{
-  "uniqueId": "111-55849811574444.1",
-  "variable": "9@tr@123456",
-  "selection": "confirm",
-  "dtmf": "1",
-  "calledAt": "2026-09-14T10:12:00+03:00"
-}
-```
-
-```json
-{ "uniqueId": "111-55849811574444.1", "selection": "confirm", "duplicate": false }
-```
-
-Ayni telefonda birden fazla acik gonderi: hepsi `shipments[]` icinde, acik
-olanlar once. IVR hangisini okuyacagina karar verir.
+Token dogrulama (arama yapmaz): `node apps/api/scripts/solveline-check.mjs`.
+Sahte uniqueid ile `getrecording`: dogru token `File not found`, yanlis token
+`Auth Error` doner.
 
 ## Ortam
 
@@ -230,16 +148,16 @@ olanlar once. IVR hangisini okuyacagina karar verir.
 | `SMS_PROVIDER` / `MASKED_CALL_PROVIDER` | `mock` (varsayilan) veya `solveline` |
 | `SMS_SENDER_ID` | Canlida `JETLOGI` |
 | `SOLVELINE_SMS_*` | SMS host + Basic |
-| `SOLVELINE_CALL_TOKEN` | Ses token (prod, suresiz, koleksiyon guncel) |
+| `SOLVELINE_CALL_TOKEN` | Ses token (prod, suresiz; 02.12.2026 yenilendi) |
 | `SOLVELINE_CALL_WEBHOOK_URL` / `SOLVELINE_WEBHOOK_SECRET` | Bitis POST |
 | `SOLVELINE_CALLER_ID` | `902129458966` |
 | `SOLVELINE_FIRMA_ID` | Canlida `1` (Solveline). Bos = IVR kapali |
 | `SOLVELINE_IVR_APPOINTMENT_DEST` / `SOLVELINE_IVR_OTP_DEST` | 993 / 994 |
-| `SOLVELINE_INBOUND_TOKEN` | Sesli asistan Bearer |
+| `SOLVELINE_INBOUND_TOKEN` | Eski `apps/api` inbound Bearer (canli santral token'i api-ivr tarafinda) |
 | `SOLVELINE_INBOUND_CIDRS` | Solveline cikis IPv4/CIDR (virgul). Bos = IP kontrolu yok |
 
 **IP allowlist (iki yon):**
-- Onlar bizi cagirir: `SOLVELINE_INBOUND_CIDRS` (bizim middleware).
+- Onlar bizi cagirir: canlida api-ivr izin listesi; eski `apps/api` icin `SOLVELINE_INBOUND_CIDRS`.
 - Biz onlari cagiririz (SMS/CALL, yurt disi IP): **prod ve staging cikis IP'lerimizi Solveline'a bildirin.** Token suresiz; TR IP serbest, yurt disi allowlist sart. Deger bu repoda tutulmaz.
 
 P0 contract: `packages/contracts/test/ivr-guardrails.test.ts` (T02, T04, T11).

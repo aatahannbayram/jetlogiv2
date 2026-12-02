@@ -14,7 +14,7 @@ import 'branch_models.dart'
     show CustodyDispute, LearnerTraining, QuizResult, TrainingFaq;
 import 'token_refresh.dart';
 
-/// JetDiji kurye mobil API (preprod). Canlı host `api-mobile.jetdiji.com`.
+/// JetDiji kurye mobil API. Canlı host `api-mobile.dijigoo.com`.
 /// Override: `--dart-define=PANEL_API_BASE=...`
 const kPanelApiBase = String.fromEnvironment(
   'PANEL_API_BASE',
