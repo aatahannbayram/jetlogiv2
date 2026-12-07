@@ -37,7 +37,7 @@
     display: flex;
     flex-direction: column;
   }
-  .cover .logo { height: 13mm; width: auto; display: block; }
+  .cover .logo { height: 13mm; width: auto; display: block; align-self: flex-start; object-fit: contain; }
   .cover .kicker {
     margin-top: 16mm;
     font-size: 10px;
@@ -352,7 +352,7 @@
   </div>
   <div class="cover-foot">
     <div><strong>Karşılaştırma</strong><br>branch.yaml 1.7.0 · courier.yaml 1.11.0<br>api-mobile.dijigoo.com</div>
-    <div><strong>Uygulama</strong><br>Dijigoo saha 1.1.5<br>Backend için · Ruken</div>
+    <div><strong>Uygulama</strong><br>Dijigoo 1.1.6 (2011), yayında<br>Backend için · Ruken</div>
     <div><strong>DOA · madde 5</strong><br>Kurye tarafında var, yetkiye bağlı.<br>Acente kapsamı Muhammed ile.</div>
   </div>
 </section>
@@ -413,7 +413,7 @@
     </table>
 
     <h2 style="margin-top:6mm">Mobilde kapananlar</h2>
-    <p class="sub">Zimmet ekranı bu dalda düzeltildi. Kurye detayı, uç canlıya geldiği için açıldı.</p>
+    <p class="sub">1.1.6 (2011) sürümüyle web ve Android'de yayında. Zimmet ekranı düzeltildi; kurye detayı, uç canlıya geldiği için açıldı.</p>
     <div class="cards">
       <div class="card">
         <div class="n">Zimmet</div>
@@ -620,6 +620,7 @@
         <ul>
           <li>A2: yalnız <code>BF_COURIER_CREATE</code> açılır.</li>
           <li>A1: profil kartı eklenir.</li>
+          <li>DOA: yetki açılınca menüde kod değişmeden görünür.</li>
           <li>Diğer hazır bayraklar, alan adı Swagger’la aynıysa kod değişmeden açılır.</li>
         </ul>
       </div>
@@ -631,7 +632,7 @@
 
     <div class="card" style="margin-top:3.2mm">
       <div class="n">Sözleşme notu</div>
-      <p>A3–A6 ve şema boş uçların gövde örnekleri <strong>docs/15-onerilen-sube-uclari</strong> içinde. Bu sayfa istek listesidir. Alan adı canlı Swagger’da farklı gelirse mobil yalnız model katmanını düzeltir, ekranlar aynı kalır.</p>
+      <p>4. sayfadaki uçların ve şema boş uçların gövde örnekleri <strong>docs/15-onerilen-sube-uclari</strong> içinde; istenirse ayrıca paylaşılır. Bu sayfa istek listesidir. Alan adı canlı Swagger’da farklı gelirse mobil yalnız model katmanını düzeltir, ekranlar aynı kalır.</p>
     </div>
   </div>
   <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>05</b> / 06</span></footer>

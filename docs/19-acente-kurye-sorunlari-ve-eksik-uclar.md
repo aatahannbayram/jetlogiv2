@@ -15,6 +15,8 @@ Saha testinden gelen 5 maddelik rapor incelendi. Karşılaştırma canlı Swagge
 
 ## Mobilde yapılanlar
 
+1.1.6 (2011) sürümüyle web ve Android'de yayında (commit 79b1be2).
+
 - **Zimmet ekranı, Kurye sekmesi:** "Kabul bekleyen zimmet (n)" listesi eklendi (`courier-custody/pending` → `items`). Her satırda gönderi no, alıcı, kaynak acente ve devir no var. Okutulan kalem işaretlenir, "x / n okutuldu" sayacı görünür. Ana sayfadaki "Okutman gereken n gönderi var" kartı bu ekranı açar.
 - **Hata görünür oldu:** Zimmet listesi alınamazsa boş liste yerine "Zimmet listesi alınamadı" ve tekrar dene gösterilir. Önceden 401 dışındaki hatalar sessizce yutuluyordu.
 - **Liste her açılışta yenilenir:** Acentenin yeni zimmeti, kurye ekranı açtığında görünür.
