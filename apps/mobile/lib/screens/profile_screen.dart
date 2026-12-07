@@ -367,6 +367,65 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ],
               ),
             ),
+            if (s.courierAgencies.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Text(
+                context.l10n.myPartnerSection,
+                style: Dg.kicker(color: Dg.ink2),
+              ),
+              const SizedBox(height: 10),
+              DgCard(
+                key: const Key('profile-partners'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, a) in s.courierAgencies.indexed) ...[
+                      if (i > 0)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: DgDivider(),
+                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  a.name,
+                                  style: Dg.ui(
+                                    size: 15,
+                                    weight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (a.code.isNotEmpty || a.phone != null)
+                                  Text(
+                                    [
+                                      if (a.code.isNotEmpty) a.code,
+                                      if (a.phone != null)
+                                        formatTrPhone(a.phone!),
+                                    ].join(' · '),
+                                    style: Dg.ui(size: 13, color: Dg.ink3),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (a.isPrimary)
+                            Text(
+                              context.l10n.primaryPartner,
+                              style: Dg.ui(
+                                size: 12,
+                                weight: FontWeight.w700,
+                                color: Dg.ok,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             Text(context.l10n.userSection, style: Dg.kicker(color: Dg.ink2)),
             const SizedBox(height: 6),

@@ -1325,6 +1325,9 @@ class SessionController extends ChangeNotifier {
 
   Courier courier = Courier.empty;
 
+  /// Kuryenin bağlı olduğu iş ortakları; sunucu `agencies` göndermezse boş.
+  List<CourierAgency> courierAgencies = const [];
+
   CourierDocumentListDto documents = const CourierDocumentListDto(
     items: [],
     completedCount: 2,
@@ -1967,6 +1970,7 @@ class SessionController extends ChangeNotifier {
     final client = _usesPanelTasks ? panel : null;
     // Sonraki giren kişi öncekinin adını/telefonunu görmesin.
     courier = Courier.empty;
+    courierAgencies = const [];
     await vault?.clearTokens();
     await vault?.saveTaskWatermark(null);
     taskWatermark = null;
@@ -3113,6 +3117,7 @@ class SessionController extends ChangeNotifier {
           employment: profile.workModel,
           availability: profile.status ?? courier.availability,
         );
+        courierAgencies = profile.agencies;
         documents = docs;
         liveApi = true;
       } catch (_) {}

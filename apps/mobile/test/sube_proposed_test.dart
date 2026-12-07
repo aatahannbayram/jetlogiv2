@@ -253,13 +253,35 @@ void main() {
       final b = _workspace();
       expect(b.proposed(false), isFalse);
       await b.loadEndOfDay();
-      await b.loadStockSummary();
       await b.loadDistributionPlans();
-      await b.loadPerformance('7d', from: DateTime(2026), to: DateTime(2026));
-      await b.setBoardDay(DateTime(2026, 1, 1));
       expect(_requests, isEmpty);
       expect(b.endOfDay, isNull);
-      expect(b.stockSummary, isNull);
+    });
+
+    test('stok sayaçları, gün seçimi ve serbest aralık canlı uca gider', () async {
+      final b = _workspace(
+        api: _api(
+          (o) => o.path == '/branch/stock-summary'
+              ? {'inWarehouse': 4, 'atCourier': 3, 'inTransit': 2, 'returnPending': 1}
+              : null,
+        ),
+      );
+      await b.loadStockSummary();
+      expect(b.stockSummary!.atCourier, 3);
+      await b.setBoardDay(DateTime(2026, 1, 1));
+      final dispatch = _requests.lastWhere((r) => r.path == '/branch/dispatch');
+      expect(dispatch.queryParameters['date'], '2026-01-01');
+      await b.loadPerformance(
+        '7d',
+        from: DateTime(2026, 1, 1),
+        to: DateTime(2026, 1, 31),
+      );
+      final perf = _requests.lastWhere((r) => r.path == '/branch/performance');
+      expect(perf.queryParameters, {
+        'range': 'custom',
+        'from': '2026-01-01',
+        'to': '2026-01-31',
+      });
     });
 
     test('kurye detayı canlı uçtan plaka ve cihazla gelir', () async {

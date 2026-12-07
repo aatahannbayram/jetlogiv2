@@ -830,11 +830,13 @@ class PanelApi {
       String? vehicle,
       String? workModel,
       String? status,
+      List<CourierAgency> agencies,
     })
   >
   fetchCourierProfile() async {
     final res = await _get('/courier-profile');
-    final courier = (res.data?['data'] as Map?)?['courier'] as Map? ?? const {};
+    final data = res.data?['data'] as Map? ?? const {};
+    final courier = data['courier'] as Map? ?? const {};
     final city = courier['city'];
     final district = courier['district'];
     String? text(String key) {
@@ -851,6 +853,7 @@ class PanelApi {
       vehicle: text('vehicleType'),
       workModel: text('workModel'),
       status: text('status'),
+      agencies: CourierAgency.listFrom(data['agencies'] ?? courier['agencies']),
     );
   }
 

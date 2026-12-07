@@ -819,6 +819,9 @@ class L10n {
   String get languageTr => _t('Türkçe', 'Turkish');
   String get languageEn => _t('İngilizce', 'English');
   String get appSection => _t('Uygulama', 'App');
+  String get myPartnerSection =>
+      _t('Bağlı olduğum iş ortağı', 'My partner');
+  String get primaryPartner => _t('Birincil', 'Primary');
   String get barcodeBeep => _t('Sesli barkod onayı', 'Barcode beep');
   String get onBeep => _t('Açık · bip + titreşim', 'On · beep + haptic');
   String get off => _t('Kapalı', 'Off');
@@ -1007,6 +1010,8 @@ class L10n {
   // Alt menü etiketleri kısa tutulur: beş sekme 390 pt genişlikte tek
   // satıra sığmalı.
   String get subeTabHome => _t('Ana Sayfa', 'Home');
+  String get rangeTooLong =>
+      _t('En fazla 92 günlük aralık seçebilirsin.', 'Pick a range of 92 days at most.');
   String get subeTabShipments => _t('Gönderiler', 'Parcels');
   String get subeTabCouriers => _t('Kuryeler', 'Couriers');
   String get subeTabStock => _t('Stok', 'Stock');

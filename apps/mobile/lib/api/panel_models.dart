@@ -296,6 +296,39 @@ class PanelCourierProfileDto {
       );
 }
 
+/// Kuryenin bağlı olduğu iş ortağı (`GET courier-profile` → `agencies`).
+/// Alan sunucuda henüz yok (docs/19 A1); gelmezse liste boş kalır.
+class CourierAgency {
+  const CourierAgency({
+    required this.id,
+    required this.name,
+    this.code = '',
+    this.phone,
+    this.isPrimary = false,
+  });
+
+  final String id;
+  final String name;
+  final String code;
+  final String? phone;
+  final bool isPrimary;
+
+  static List<CourierAgency> listFrom(Object? raw) => [
+    if (raw is List)
+      for (final row in raw)
+        if (row is Map && '${row['name'] ?? ''}'.trim().isNotEmpty)
+          CourierAgency(
+            id: '${row['id'] ?? ''}',
+            name: '${row['name']}'.trim(),
+            code: '${row['code'] ?? ''}'.trim(),
+            phone: row['phone'] is String && (row['phone'] as String).isNotEmpty
+                ? row['phone'] as String
+                : null,
+            isPrimary: row['isPrimary'] == true,
+          ),
+  ];
+}
+
 /// Thrown for a non-2xx panel response so callers can branch on `code`
 /// (the panel's canonical error codes, e.g. `COURIER_TASK_NOT_FOUND`,
 /// `WORKFLOW_SHIPMENT_STATUS_REASON_REQUIRED`) without parsing Dio internals.

@@ -115,6 +115,12 @@ class _SubePerformanceScreenState extends ConsumerState<SubePerformanceScreen> {
       initialDateRange: _custom,
     );
     if (picked == null || !mounted) return;
+    // Sunucu en fazla 92 gün kabul eder (iki uç dahil); fazlası 400
+    // RANGE_TOO_LONG.
+    if (picked.end.difference(picked.start).inDays > 91) {
+      subeSnack(context, context.l10n.rangeTooLong);
+      return;
+    }
     setState(() => _custom = picked);
     await _load();
   }

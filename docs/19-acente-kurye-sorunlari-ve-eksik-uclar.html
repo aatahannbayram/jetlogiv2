@@ -327,6 +327,11 @@
   .mini p { margin: 0; font-size: 10.5px; line-height: 1.42; color: #374151; }
   .mini li { font-size: 10.5px; line-height: 1.4; color: #374151; margin: 0 0 1mm; }
   .mini ul { margin: 1mm 0 0; padding-left: 4mm; }
+  .kv { display: grid; grid-template-columns: 27mm 1fr; gap: 1.8mm 3.5mm; margin: 2.4mm 0 0; }
+  .kv dt { font-size: 8.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #5B6472; padding-top: 0.5mm; }
+  .kv dd { margin: 0; font-size: 10.5px; line-height: 1.45; color: #374151; }
+  .kv dd strong { color: #0A0F2B; }
+  .cover h1 { max-width: 14ch; }
 </style>
 </head>
 <body>
@@ -335,384 +340,494 @@
   <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_white.png" alt="Dijigoo" />
   <div class="kicker">Saha raporu · 7 Aralık 2026</div>
   <h1>Acente ve kurye sorunları</h1>
-  <p class="lede">Beş maddelik saha testi, mobilde kapanan iş ve uygulamanın hâlâ beklediği backend uçları.</p>
+  <p class="lede">Muhammet Bey'in saha testindeki beş sorun ve Ruken Hanım'ın hesap, sözleşme ve dağıtım soruları: nedenleri, uygulamada yaptıklarımız ve sunucu tarafında yapılması gerekenler.</p>
   <div class="flow"></div>
   <div class="toc">
-    <div><b>02</b><span>Beş maddenin sonucu ve mobilde kapananlar</span></div>
-    <div><b>03</b><span>Bu testten iki istek: bağlı acente, kurye daveti</span></div>
-    <div><b>04</b><span>Uygulamanın beklediği uçlar</span></div>
-    <div><b>05</b><span>Atama kaydı: üç soru</span></div>
-    <div><b>06</b><span>Öncelik, DOA yetkisi ve ekranda kontrol</span></div>
+    <div><b>02</b><span>Kısaca durum: beş sorun, nedenleri, ne gerekiyor</span></div>
+    <div><b>03</b><span>Uygulamada düzelttiklerimiz (1.1.6 ve 1.1.7)</span></div>
+    <div><b>04</b><span>Acente ile kurye neden birbirini görmüyor?</span></div>
+    <div><b>05</b><span>İki yeni istek: bağlı acente bilgisi, kurye daveti</span></div>
+    <div><b>06</b><span>DOA yetkisi ve zimmet bilgileri</span></div>
+    <div><b>07</b><span>Bekleyen diğer işler (daha düşük öncelik)</span></div>
+    <div><b>08</b><span>Öncelik sırası ve birlikte kontrol adımları</span></div>
+    <div><b>09</b><span>Acente hesapları ve sözleşmeler</span></div>
+    <div><b>10</b><span>Uygulama dağıtımı ve kim ne yapacak</span></div>
   </div>
   <div class="spacer"></div>
   <div class="stats">
-    <div class="stat"><b>5</b><span>saha maddesi incelendi</span></div>
-    <div class="stat"><b>1</b><span>mobil tarafta kapandı</span></div>
-    <div class="stat"><b>6</b><span>uç veya alan hâlâ yok</span></div>
+    <div class="stat"><b>5</b><span>sorun incelendi</span></div>
+    <div class="stat"><b>1</b><span>sorun uygulamada çözüldü ve yayında</span></div>
+    <div class="stat"><b>7</b><span>iş sunucu ya da panel tarafında bekliyor</span></div>
   </div>
   <div class="cover-foot">
-    <div><strong>Karşılaştırma</strong><br>branch.yaml 1.7.0 · courier.yaml 1.11.0<br>api-mobile.dijigoo.com</div>
-    <div><strong>Uygulama</strong><br>Dijigoo 1.1.6 (2011), yayında<br>Backend için · Ruken</div>
-    <div><strong>DOA · madde 5</strong><br>Kurye tarafında var, yetkiye bağlı.<br>Acente kapsamı Muhammed ile.</div>
+    <div><strong>Karşılaştırma</strong><br>Canlı API sözleşmesi<br>branch.yaml 1.7.0 · courier.yaml 1.11.0</div>
+    <div><strong>Uygulama</strong><br>Dijigoo 1.1.7 (2012), yayında<br>Web ve Android</div>
+    <div><strong>Hazırlayan</strong><br>Ata Han Bayram<br>Backend için · Ruken Turhan</div>
   </div>
 </section>
 
 <section class="sheet page">
   <header class="head">
     <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
-    <div class="meta">Özet · 02</div>
+    <div class="meta">Kısaca durum · 02</div>
   </header>
   <div class="flow"></div>
   <div class="body">
-    <h2>Beş maddenin sonucu</h2>
-    <p class="sub">Okuma şemayla birebir uyuşuyor. 1a ve 4 veri kaydı, 1b ve 2 eksik uç, 5 yetki ve kapsam. Zimmet listesi mobil tarafta kapatıldı.</p>
+    <h2>Kısaca durum</h2>
+    <p class="sub">Testte beş sorun çıktı. Birini uygulamada düzelttik ve yayınladık. Kalan dördü sunucu (backend) tarafında bir kayıt düzeltmesine, yeni bir uca ya da bir yetkinin açılmasına bağlı. Aşağıdaki tablo her sorunun nedenini ve ayrıntısının hangi sayfada olduğunu gösteriyor.</p>
     <table>
-      <tr><th style="width:8mm">#</th><th style="width:42mm">Sorun</th><th>Kök neden</th><th style="width:28mm">Kimde</th><th style="width:32mm">Durum</th></tr>
+      <tr><th style="width:7mm">#</th><th style="width:40mm">Sahada görülen</th><th>Neden oluyor</th><th style="width:38mm">Ne gerekiyor</th><th style="width:24mm">Tür</th></tr>
       <tr>
-        <td>1a</td>
-        <td class="issue">Acente bağlı kuryeyi görmüyor</td>
-        <td><code>GET agency/couriers</code> yalnız aktif atamayı döner.</td>
-        <td>Panel verisi</td>
-        <td><span class="chip data">Veri · B1</span></td>
+        <td>1</td>
+        <td class="issue">Acente, kendisine bağlı kuryeyi göremiyor</td>
+        <td>Acentenin kurye listesi yalnızca acenteye <strong>aktif olarak atanmış</strong> kuryeleri getiriyor. Test kuryesinin bu ataması yok ya da aktif değil.</td>
+        <td>Atama kaydının kontrolü · s. 04</td>
+        <td><span class="chip data">Kayıt</span></td>
       </tr>
       <tr>
-        <td>1b</td>
-        <td class="issue">Kurye kendi acentesini görmüyor</td>
-        <td>Kurye profilinde bağlı acente alanı yok.</td>
-        <td>Backend</td>
-        <td><span class="chip ask">Alan · A1</span></td>
+        <td>1</td>
+        <td class="issue">Kurye, bağlı olduğu acenteyi göremiyor</td>
+        <td>Sunucu, kurye uygulamasına bu bilgiyi hiç göndermiyor. Uygulama bilmediği bir şeyi gösteremez.</td>
+        <td>Kurye profiline acente bilgisi · s. 05</td>
+        <td><span class="chip ask">Yeni alan</span></td>
       </tr>
       <tr>
         <td>2</td>
         <td class="issue">Uygulamadan kurye eklenemiyor</td>
-        <td><code>POST agency/couriers/invitations</code> canlıda yok. Düğme “hazır değil” açıyor.</td>
-        <td>Backend</td>
-        <td><span class="chip ask">Uç · A2</span></td>
+        <td>"Kurye Ekle" ekranı hazır ama kaydı yapacak sunucu ucu yok. Ekran bu yüzden "hazırlanıyor" diyor.</td>
+        <td>Kurye davet ucu · s. 05</td>
+        <td><span class="chip ask">Yeni uç</span></td>
       </tr>
       <tr>
         <td>3</td>
-        <td class="issue">Kurye zimmet listesini görmüyor</td>
-        <td>Bekleyen zimmet çekiliyordu, hiçbir ekranda yoktu.</td>
-        <td>Mobil</td>
-        <td><span class="chip ok">Düzeltildi</span></td>
+        <td class="issue">Kurye, kendisine gelen zimmetleri liste halinde göremiyor</td>
+        <td>Uygulama bekleyen zimmetleri sunucudan alıyordu ama hiçbir ekranda göstermiyordu. Hata bizdeydi.</td>
+        <td>Düzeltildi, 1.1.6'da yayında · s. 03</td>
+        <td><span class="chip ok">Çözüldü</span></td>
       </tr>
       <tr>
         <td>4</td>
-        <td class="issue">Yeni acente ve kurye görünmüyor</td>
-        <td>1a ile aynı: atama kaydı eksik ya da başka birimde.</td>
-        <td>Panel verisi</td>
-        <td><span class="chip data">Veri · B1</span></td>
+        <td class="issue">Yeni açılan acente, tanımlanan kuryeyi göremiyor</td>
+        <td>1. maddeyle aynı neden: acente ile kurye arasında aktif atama kaydı yok.</td>
+        <td>Atama kaydının kontrolü · s. 04</td>
+        <td><span class="chip data">Kayıt</span></td>
       </tr>
       <tr>
         <td>5</td>
-        <td class="issue">Acentede DOA alanı yok</td>
-        <td>DOA kurye menüsünde. <code>courier-doa/config</code> 403 dönen hesapta gizli. Acente tarafı kapsam bekliyor.</td>
-        <td>Backend + kapsam</td>
-        <td><span class="chip ask">Yetki · 06</span></td>
+        <td class="issue">Acente ekranında DOA bölümü yok</td>
+        <td>DOA şimdilik yalnızca kurye uygulamasında ve hesap bazında yetkiyle açılıyor. Acente tarafı henüz tasarlanmadı.</td>
+        <td>Test hesaplarında yetki, acente kapsamı · s. 06</td>
+        <td><span class="chip ask">Yetki</span></td>
       </tr>
     </table>
 
-    <h2 style="margin-top:6mm">Mobilde kapananlar</h2>
-    <p class="sub">1.1.6 (2011) sürümüyle web ve Android'de yayında. Zimmet ekranı düzeltildi; kurye detayı, uç canlıya geldiği için açıldı.</p>
+    <h2 style="margin-top:6mm">Tür etiketleri ne demek?</h2>
     <div class="cards">
-      <div class="card">
-        <div class="n">Zimmet</div>
-        <p><strong>Kabul bekleyen zimmet (n)</strong> kurye sekmesinde listeleniyor. Satırda gönderi no, alıcı, kaynak acente ve devir no var. Okutulan kalem işaretlenir, “x / n okutuldu” sayacı görünür.</p>
-      </div>
-      <div class="card">
-        <div class="n">Ana sayfa</div>
-        <p><strong>“Okutman gereken n gönderi var”</strong> kartı bu listeyi açar. Kaynak <code>courier-custody/pending</code> → <code>items</code>.</p>
-      </div>
-      <div class="card">
-        <div class="n">Hata</div>
-        <p>Liste alınamazsa boş ekran yerine <strong>“Zimmet listesi alınamadı”</strong> ve tekrar dene çıkar. 401 dışındaki hatalar artık yutulmuyor.</p>
-      </div>
-      <div class="card">
-        <div class="n">Kurye detayı</div>
-        <p><code>GET agency/couriers/{id}</code> canlıya geldi. Plaka, araç, son cihaz ve izinler açıldı. Liste her açılışta yenilenir.</p>
-      </div>
+      <div class="card"><div class="n">Kayıt</div><p>Yeni yazılım gerekmez. Sistemdeki bir kaydın (burada kurye-acente ataması) eksik ya da yanlış olduğunu düşünüyoruz. Kayıt düzelince uygulama kendiliğinden doğru çalışır.</p></div>
+      <div class="card"><div class="n">Yeni alan / yeni uç</div><p>Sunucuda küçük bir geliştirme gerekir. Uygulama tarafı hazır; sunucu bilgiyi gönderdiğinde ya da uç açıldığında devreye alıyoruz.</p></div>
+      <div class="card"><div class="n">Yetki</div><p>Hesap ayarı. Test hesaplarında ilgili özelliğin açılması yeterli.</p></div>
+      <div class="card"><div class="n">Çözüldü</div><p>Uygulamadaki hataydı. Düzeltildi ve 7 Aralık'ta yayınlandı.</p></div>
     </div>
   </div>
-  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>02</b> / 06</span></footer>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>02</b> / 10</span></footer>
 </section>
 
 <section class="sheet page">
   <header class="head">
     <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
-    <div class="meta">Bu testten · 03</div>
+    <div class="meta">Uygulamada düzeltilenler · 03</div>
   </header>
   <div class="flow"></div>
   <div class="body">
-    <h2>Bu testten iki istek</h2>
-    <p class="sub">Yazma uçları mevcut sözleşmeyle aynı: <code>Idempotency-Key</code> zorunlu, yanıt <code>{success, data}</code>, hata <code>error.code</code>.</p>
+    <h2>Uygulamada düzelttiklerimiz</h2>
+    <p class="sub">Hepsi 7 Aralık'ta yayınlandı: web'de uygulama.dijigoo.com, Android'de Firebase üzerinden. Zimmet listesi ve kurye detayı 1.1.6 (2011), diğerleri 1.1.7 (2012) ile.</p>
 
     <article class="req">
-      <div class="top">
-        <h3>A1 · Kuryenin bağlı olduğu acente</h3>
-        <span class="chip ask">Madde 1b</span>
-      </div>
-      <p><code>GET courier-profile</code> yanıtına alan eklensin. Kurye birden fazla acenteye bağlı olabildiği için liste. Alan gelince Profil ve ana sayfaya “Bağlı olduğum iş ortağı” kartı konacak. Küçük iş.</p>
-<pre>{
-  <span class="k">"agencies"</span>: [{
-    <span class="k">"id"</span>: <span class="s">"uuid"</span>,
-    <span class="k">"name"</span>: <span class="s">"Güney Acente"</span>,
-    <span class="k">"code"</span>: <span class="s">"AC-12"</span>,
-    <span class="k">"phone"</span>: <span class="s">"+90…"</span>,
-    <span class="k">"isPrimary"</span>: true,
-    <span class="k">"validFrom"</span>: <span class="s">"2026-12-01T00:00:00Z"</span>
-  }]
-}</pre>
+      <div class="top"><h3>Kurye zimmet listesi</h3><span class="chip ok">Madde 3 · Çözüldü</span></div>
+      <dl class="kv">
+        <dt>Önceki durum</dt>
+        <dd>Acente kuryeye zimmet gönderdiğinde gönderiler, kurye okutup kabul edene kadar bekliyor. Uygulama bu bekleyen gönderileri sunucudan alıyordu ama hiçbir ekranda göstermiyordu. Kurye neyi okutması gerektiğini göremiyordu.</dd>
+        <dt>Şimdi</dt>
+        <dd>Kurye ana sayfada <strong>"Okutman gereken n gönderi var"</strong> kartını görür. Kart, Zimmet ekranındaki <strong>"Kabul bekleyen zimmet"</strong> listesini açar. Her satırda gönderi numarası, alıcı adı, gönderen acente ve devir numarası yazar.</dd>
+        <dt>Okutunca</dt>
+        <dd>Okutulan gönderinin satırı işaretlenir, üstte "2 / 5 okutuldu" gibi bir sayaç ilerler. Kurye "Zimmeti kabul et" dediğinde kabul sunucuya gider ve gönderiler görevlerine düşer.</dd>
+        <dt>Hata olursa</dt>
+        <dd>Liste alınamazsa boş ekran yerine "Zimmet listesi alınamadı" uyarısı ve tekrar dene seçeneği çıkar. Önceden hata olduğunda kurye boş liste görüyor ve zimmeti yok sanıyordu.</dd>
+        <dt>Teknik kaynak</dt>
+        <dd><code>GET courier-custody/pending</code> yanıtındaki <code>items</code> dizisi.</dd>
+      </dl>
     </article>
 
     <article class="req">
-      <div class="top">
-        <h3>A2 · Uygulamadan kurye ekleme</h3>
-        <span class="chip ask">Madde 2</span>
+      <div class="top"><h3>Acente için kurye detayı</h3><span class="chip live">Yeni açıldı</span></div>
+      <dl class="kv">
+        <dt>Ne değişti</dt>
+        <dd>Acente, Kuryeler listesinde bir kuryeye dokununca kuryenin plakasını, araç tipini, son kullandığı telefonu ve uygulama izinlerini (konum, kamera, bildirim) görüyor.</dd>
+        <dt>Neden şimdi</dt>
+        <dd>Bu bilgiyi veren uç (<code>GET agency/couriers/{courierId}</code>) canlı sunucuya geldi. Daha önce uç olmadığı için bu bölüm kapalıydı.</dd>
+        <dt>Dikkat</dt>
+        <dd>Kuryenin listede görünmesi yine atama kaydına bağlı. Atama yoksa kurye listede çıkmaz, detayına da ulaşılamaz (bkz. s. 04).</dd>
+      </dl>
+    </article>
+
+    <article class="req">
+      <div class="top"><h3>1.1.7 ile eklenenler</h3><span class="chip live">Yeni açıldı</span></div>
+      <dl class="kv">
+        <dt>İş ortağı</dt>
+        <dd>Stok sayaçları (depoda, kuryede, yolda, iade bekleyen), Gönderiler listesinde gün seçimi, Performansta serbest tarih aralığı (en fazla 92 gün; fazlası seçilemez). Üç uç da sunucuda hazırdı, uygulamada açtık.</dd>
+        <dt>Kurye</dt>
+        <dd>Profil ekranında "Bağlı olduğum iş ortağı" kartı. Sunucu bilgiyi gönderdiği anda görünür (s. 05).</dd>
+        <dt>Dağıtım</dt>
+        <dd>Android uygulaması artık <strong>kalıcı yayın anahtarıyla</strong> imzalı. Acentelere dağıtım ve mağaza için gerekiyordu (s. 10).</dd>
+      </dl>
+    </article>
+  </div>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>03</b> / 10</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Madde 1 ve 4 · 04</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Acente ile kurye neden birbirini görmüyor?</h2>
+    <p class="sub">Madde 1 ve 4 aynı soruna çıkıyor. Bunun bir yazılım hatası değil, büyük olasılıkla eksik bir kayıt olduğunu düşünüyoruz.</p>
+
+    <div class="cards">
+      <div class="card">
+        <div class="n">Sistem nasıl çalışıyor</div>
+        <p>Bir kuryenin bir acenteye bağlı sayılması için sistemde <strong>kurye-acente ataması</strong> denen ayrı bir kayıt olması gerekiyor. Acente Kuryeler sekmesini açtığında uygulama sunucuya "bu acenteye aktif olarak atanmış kuryeler kimler?" diye soruyor (<code>GET agency/couriers</code>). Sunucu yalnızca <strong>aktif</strong> atamaları döndürüyor.</p>
       </div>
-      <p><code>POST agency/couriers/invitations</code>, yetki <code>manage</code>. SMS ile kayıt bağlantısı gider ve kurye bu acenteye aktif atamayla bağlanır. Kayıtlı telefonda <code>409 COURIER_EXISTS</code>. İstemci hazır; uç gelince yalnız <code>BF_COURIER_CREATE</code> açılır. Alternatif: panelin kurye oluşturma ucu acente oturumuna açılır, mobil ona uyarlanır.</p>
+      <div class="card">
+        <div class="n">Ne görüyoruz</div>
+        <p>Uygulama sunucudan gelen listeyi olduğu gibi gösteriyor. Okuma kodunu sözleşmeyle alan alan karşılaştırdık, uyumlu. Liste boş geliyorsa <strong>sunucu boş liste dönüyor</strong> demektir: kurye panelden oluşturulmuş, ama bu acenteye aktif bağlantısı kurulmamış ya da başka bir birime kurulmuş.</p>
+      </div>
+    </div>
+
+    <h2 style="margin-top:6mm">Netleştirmemiz gereken üç soru</h2>
+    <p class="sub">Bu soruların yanıtı, sorunun nerede olduğunu gösterecek.</p>
+    <div class="qs">
+      <div class="q"><div class="num">1</div><p><strong>Panelde kurye oluşturulunca atama kaydı kendiliğinden yazılıyor mu?</strong> Yoksa ayrı bir "acenteye bağla" adımı mı gerekiyor? Ayrı bir adım varsa testte bu adım atlanmış olabilir.</p></div>
+      <div class="q"><div class="num">2</div><p><strong>Hangi durumdaki atama listeye düşüyor?</strong> Atama "onay bekliyor" gibi bir durumda (<code>statusCode</code>) kalıyorsa listede görünmez. Hangi durumların "aktif" sayıldığını bilmemiz gerekiyor.</p></div>
+      <div class="q"><div class="num">3</div><p><strong>Acente kullanıcısı ile kuryenin bağlandığı birim aynı mı?</strong> Kurye başka bir birime (örneğin merkeze) atanmışsa bu acente onu göremez.</p></div>
+    </div>
+
+    <div class="note">
+      <strong>Nasıl kontrol edilir?</strong> Test acentesiyle uygulamaya girip Kuryeler sekmesini açın. Liste boşsa atama kaydı yok. Kırmızı bir hata şeridi çıkıyorsa yetki ya da birim sorunu var. Atama düzeldiğinde kurye, uygulamada hiçbir değişiklik gerekmeden listede görünür.
+    </div>
+  </div>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>04</b> / 10</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Madde 1 ve 2 · 05</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>İki yeni istek</h2>
+    <p class="sub">Bu iki iş için sunucuda geliştirme gerekiyor. Uygulama tarafı hazır; sunucu hazır olduğunda devreye alıyoruz. Yazma uçları mevcut sözleşmedeki kurallarla aynı: <code>Idempotency-Key</code> zorunlu, yanıt <code>{success, data}</code>, hata <code>error.code</code>.</p>
+
+    <article class="req">
+      <div class="top"><h3>Kurye, bağlı olduğu acenteyi görsün</h3><span class="chip ask">Madde 1 · Yeni alan</span></div>
+      <dl class="kv">
+        <dt>Neden</dt>
+        <dd>Kurye uygulamasına giden profil bilgisinde (<code>GET courier-profile</code>) acente bilgisi yok.</dd>
+        <dt>İstek</dt>
+        <dd>Profil yanıtına kuryenin bağlı olduğu acentelerin listesi eklensin. Bir kurye birden fazla acenteye bağlı olabileceği için tek kayıt değil, liste öneriyoruz.</dd>
+      </dl>
+<pre>"agencies": [{
+  <span class="k">"id"</span>: <span class="s">"uuid"</span>, <span class="k">"name"</span>: <span class="s">"Güney Acente"</span>, <span class="k">"code"</span>: <span class="s">"AC-12"</span>,
+  <span class="k">"phone"</span>: <span class="s">"+90…"</span>, <span class="k">"isPrimary"</span>: true, <span class="k">"validFrom"</span>: <span class="s">"2026-12-01T00:00:00Z"</span>
+}]</pre>
+      <dl class="kv">
+        <dt>Sonrası</dt>
+        <dd>Uygulama hazır (1.1.7): alan geldiği anda kuryenin Profil ekranında "Bağlı olduğum iş ortağı" kartı görünür. Ek geliştirme gerekmez.</dd>
+      </dl>
+    </article>
+
+    <article class="req">
+      <div class="top"><h3>Acente, uygulamadan kurye ekleyebilsin</h3><span class="chip ask">Madde 2 · Yeni uç</span></div>
+      <dl class="kv">
+        <dt>Neden</dt>
+        <dd>"Kurye Ekle" ekranı hazır ama kaydı yapacak uç yok. Ekran şimdilik "hazırlanıyor" diyor.</dd>
+        <dt>İstek</dt>
+        <dd><code>POST agency/couriers/invitations</code>, yetki <code>manage</code>.</dd>
+      </dl>
 <pre><span class="k">POST</span> /agency/couriers/invitations
-{
-  <span class="k">"fullName"</span>: <span class="s">"Ali Veli"</span>,
-  <span class="k">"phone"</span>: <span class="s">"+905…"</span>,
-  <span class="k">"vehicleType"</span>: <span class="s">"MOTORCYCLE"</span>,
-  <span class="k">"plate"</span>: <span class="s">"06 ABC 123"</span>
-}</pre>
+{ <span class="k">"fullName"</span>: <span class="s">"Ali Veli"</span>, <span class="k">"phone"</span>: <span class="s">"+905…"</span>, <span class="k">"vehicleType"</span>: <span class="s">"MOTORCYCLE"</span>, <span class="k">"plate"</span>: <span class="s">"06 ABC 123"</span> }</pre>
+      <dl class="kv">
+        <dt>Beklenen</dt>
+        <dd>Kuryeye SMS ile kayıt bağlantısı gider. Kurye, daveti gönderen acenteye <strong>aktif atamayla</strong> bağlanır ve hemen listede görünür. Telefon zaten kayıtlıysa <code>409 COURIER_EXISTS</code> döner.</dd>
+        <dt>Sonrası</dt>
+        <dd>Uygulamada yalnızca bir ayar açılır, ek geliştirme gerekmez. Alternatif: panelin kurye oluşturma ucu acente oturumuna açılırsa uygulamayı ona uyarlarız.</dd>
+      </dl>
     </article>
 
     <div class="note">
-      <strong>Atama şart.</strong> Davet, kuryeyi listeye düşüren aktif kurye-acente kaydını da oluşturmalı. Kayıt oluşmazsa A2 uç verse bile 1a ve 4 boş kalır. Ayrıntı B1’de.
+      <strong>Önemli:</strong> Davet ucu, kuryeyi listeye düşüren aktif atama kaydını da oluşturmalı. Aksi halde uç çalışsa bile kurye acentenin listesinde görünmez ve madde 1 ile 4 sürer.
     </div>
   </div>
-  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>03</b> / 06</span></footer>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>05</b> / 10</span></footer>
 </section>
 
 <section class="sheet page">
   <header class="head">
     <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
-    <div class="meta">Bekleyen uçlar · 04</div>
+    <div class="meta">Madde 5 ve 3 · 06</div>
   </header>
   <div class="flow"></div>
   <div class="body">
-    <h2>Uygulamanın beklediği uçlar</h2>
-    <p class="sub">A1 ve A2 bu testten. Alttakiler ekranı yazılmış, bayrağı kapalı işler. Sözleşme <span class="mono">docs/15</span>. Uç gelince alan adları Swagger’la karşılaştırılır, bayrak açılır.</p>
+    <h2>DOA yetkisi</h2>
+    <p class="sub">Madde 5: "Acente ekranında DOA bölümü yok."</p>
+
+    <article class="req">
+      <div class="top"><h3>DOA bugün nerede?</h3><span class="chip ask">Madde 5 · Yetki</span></div>
+      <dl class="kv">
+        <dt>Durum</dt>
+        <dd>DOA Saha uygulamada var ve canlı servislere bağlı. Ancak yalnızca <strong>kurye</strong> uygulamasında, Menü &gt; DOA Saha altında duruyor. Acente girişinde DOA bölümü yok.</dd>
+        <dt>Nasıl açılıyor</dt>
+        <dd>Kurye giriş yaptıktan sonra uygulama sunucuya DOA yetkisini soruyor (<code>GET courier-doa/config</code>). Yanıt <strong>200</strong> ise menüde DOA görünür. <strong><code>403 DOA_NOT_ENABLED</code></strong> ise gizlenir. Test hesabında DOA görünmüyorsa o hesabın yetkisi kapalıdır.</dd>
+        <dt>İstek</dt>
+        <dd>Test kurye hesaplarında DOA yetkisinin açılması. Yetki açılınca menüde, uygulamada değişiklik gerekmeden görünür.</dd>
+        <dt>Acente tarafı</dt>
+        <dd>Acentenin DOA'da hangi işleri yapacağı henüz belirlenmedi. Muhammet Bey ile kapsam netleşince gereken acente uçlarını ayrıca ileteceğiz.</dd>
+        <dt>Uyarı</dt>
+        <dd>DOA kayıtları canlı sisteme düşüyor ve silinemiyor. Testlerde bunu dikkate alalım.</dd>
+      </dl>
+    </article>
+
+    <h2 style="margin-top:6mm">Zimmet bilgileri</h2>
+    <p class="sub">Madde 3 uygulamada çözüldü. Satırların eksiksiz görünmesi için sunucudan şu dört bilginin dolu gelmesi gerekiyor.</p>
+    <table>
+      <tr><th style="width:40mm">Alan</th><th>Kuryenin ekranda gördüğü</th></tr>
+      <tr><td><code>shipmentNumber</code></td><td>Gönderi numarası. Kurye okuttuğu barkodla bunu eşleştirir.</td></tr>
+      <tr><td><code>recipientName</code></td><td>Alıcının adı.</td></tr>
+      <tr><td><code>unitName</code></td><td>Zimmeti gönderen acente. Kurye zimmetin kimden geldiğini buradan görür.</td></tr>
+      <tr><td><code>transferNumber</code></td><td>Devir numarası. Uyuşmazlık bildiriminde bu numara kullanılır.</td></tr>
+    </table>
+    <p class="sub" style="margin-top:2mm">Kaynak: <code>GET courier-custody/pending</code> → <code>items</code>.</p>
+  </div>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>06</b> / 10</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Bekleyen diğer işler · 07</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Bekleyen diğer işler</h2>
+    <p class="sub">Bu testle doğrudan ilgili değil, daha önce iletilmiş ve hâlâ açık. Hepsinin ekranı uygulamada hazır; sunucu tarafı tamamlandığında açıyoruz. Öncelikleri önceki sayfalardaki işlerden sonra.</p>
 
     <div class="group">
-      <div class="glabel"><b>Uç yok, ekran hazır</b><span>İstemci bu şekle göre duruyor</span></div>
+      <div class="glabel"><b>Ekran hazır, sunucu ucu yok</b><span>Geliştirme gerekiyor</span></div>
       <div class="rows">
         <div class="row">
-          <div class="ep">A1<br>courier-profile</div>
-          <div class="what">Bağlı acente listesi. Profil kartı bu alana bağlı.</div>
-          <div class="flag"><b>Alan yok</b>yeni</div>
+          <div class="ep">POST branch/<br>compliance/<br>cards/revoke</div>
+          <div class="what"><strong>Kart yenileme ve iptali.</strong> Kayıp ya da hasarlı kurye kartını iptal edip yenisini çıkarmak. İptal nedeni: LOST, DAMAGED, LEFT, OTHER. Yenileme aynı uçta <code>renew: true</code> ile.</div>
+          <div class="flag"><b>Kurye kartı</b>ekran hazır</div>
         </div>
         <div class="row">
-          <div class="ep">POST agency/<br>couriers/invitations</div>
-          <div class="what">Uygulamadan kurye daveti. Aktif atama ile bağlanır.</div>
-          <div class="flag"><b>BF_COURIER_CREATE</b>hazır</div>
+          <div class="ep">GET/POST branch/<br>end-of-day</div>
+          <div class="what"><strong>Gün sonu kapatma.</strong> Acente günü kapatmadan önce açık iş kalıp kalmadığını görür. Açık iş varsa kapatma engellenir (<code>409 EOD_BLOCKED</code>).</div>
+          <div class="flag"><b>Gün sonu</b>ekran hazır</div>
         </div>
         <div class="row">
-          <div class="ep">POST …/cards<br>renew + revoke</div>
-          <div class="what">Kart yenileme (<code>renew: true</code>) ve iptal. <code>reason</code>: LOST, DAMAGED, LEFT, OTHER.</div>
-          <div class="flag"><b>BF_CARD_RENEW</b>hazır</div>
+          <div class="ep">GET/POST branch/<br>distribution-plans</div>
+          <div class="what"><strong>Dağıtım planlama talebi.</strong> Acente, belirli bir gün ve ilçe için beklenen gönderi hacmini merkeze bildirir.</div>
+          <div class="flag"><b>Planlama</b>ekran hazır</div>
         </div>
         <div class="row">
-          <div class="ep">GET/POST<br>branch/end-of-day</div>
-          <div class="what">Gün sonu durumu ve kapatma. Engel varsa <code>409 EOD_BLOCKED</code>.</div>
-          <div class="flag"><b>BF_EOD_CLOSE</b>hazır</div>
-        </div>
-        <div class="row">
-          <div class="ep">GET/POST<br>distribution-plans</div>
-          <div class="what">Dağıtım planlama talebi. Yetki <code>operate</code>.</div>
-          <div class="flag"><b>BF_DISTRIBUTION_PLANNING</b>hazır</div>
-        </div>
-        <div class="row">
-          <div class="ep">POST branch/<br>shipments/product-match</div>
-          <div class="what">Seçili gönderilere ürün barkodu bağlama.</div>
-          <div class="flag"><b>BF_PRODUCT_MATCH</b>hazır</div>
+          <div class="ep">POST branch/<br>shipments/<br>product-match</div>
+          <div class="what"><strong>Toplu ürün eşleştirme.</strong> Seçilen gönderilere ürün barkodunu tek seferde bağlamak.</div>
+          <div class="flag"><b>Gönderiler</b>ekran hazır</div>
         </div>
       </div>
     </div>
 
     <div class="group">
-      <div class="glabel"><b>Uç duruyor, içerik boş</b><span>Yeni yol açmaya gerek yok</span></div>
+      <div class="glabel"><b>Uç var ama boş dönüyor</b><span>Yeni uç gerekmiyor, içerik doldurulacak</span></div>
       <div class="rows">
         <div class="row">
           <div class="ep">GET branch/<br>invoices</div>
-          <div class="what">Fatura ve hakediş. Bugün <code>schemaReady: false</code>, liste hep boş.</div>
-          <div class="flag"><b>BF_INVOICES</b><span class="chip empty">Şema boş</span></div>
+          <div class="what"><strong>Fatura ve hakediş.</strong> Uç <code>schemaReady: false</code> döndüğü için liste her zaman boş.</div>
+          <div class="flag"><b>Faturalar</b><span class="chip empty">Boş</span></div>
         </div>
         <div class="row">
           <div class="ep">GET branch/<br>compliance</div>
-          <div class="what">Sözleşme ve iş ortağı evrakı. Kalemler <code>NOT_AVAILABLE</code>.</div>
-          <div class="flag"><b>BF_PARTNER_DOCUMENTS</b><span class="chip empty">Şema boş</span></div>
+          <div class="what"><strong>Sözleşme ve iş ortağı belgeleri.</strong> Kalemler <code>NOT_AVAILABLE</code> dönüyor.</div>
+          <div class="flag"><b>Belgeler</b><span class="chip empty">Boş</span></div>
         </div>
         <div class="row">
           <div class="ep">agency.supportPhone</div>
-          <div class="what">Oturum yanıtında E.164 destek hattı. Boşsa ekran beklemede kalır.</div>
-          <div class="flag"><b>Alan</b><span class="chip empty">Doldurulacak</span></div>
+          <div class="what"><strong>Acente destek hattı.</strong> Oturum yanıtındaki telefon alanı boş; uygulamadaki "destek hattını ara" düğmesi bu yüzden beklemede.</div>
+          <div class="flag"><b>Destek</b><span class="chip empty">Doldurulacak</span></div>
         </div>
       </div>
     </div>
 
     <div class="group">
-      <div class="glabel"><b>Canlıda var, mobilde kapalı</b><span>Backend işi değil · şema bakılıp açılacak</span></div>
+      <div class="glabel"><b>Sunucuda hazırdı, 1.1.7'de açıldı</b><span>Tamamlandı</span></div>
       <div class="rows">
         <div class="row">
           <div class="ep">GET branch/<br>stock-summary</div>
-          <div class="what">Depo, kuryede, yolda, iade bekleyen adetler.</div>
-          <div class="flag"><b>BF_STOCK_COUNTERS</b><span class="chip live">Canlı</span></div>
+          <div class="what">Depoda, kuryede, yolda ve iade bekleyen gönderi sayıları.</div>
+          <div class="flag"><b>Stok</b><span class="chip ok">Açıldı</span></div>
         </div>
         <div class="row">
           <div class="ep">GET branch/<br>dispatch?date=</div>
-          <div class="what">Gönderi listesinde gün seçimi. Boşsa bugün.</div>
-          <div class="flag"><b>BF_SHIPMENT_DATE</b><span class="chip live">Canlı</span></div>
+          <div class="what">Gönderi listesinde gün seçimi.</div>
+          <div class="flag"><b>Gönderiler</b><span class="chip ok">Açıldı</span></div>
         </div>
         <div class="row">
           <div class="ep">GET branch/<br>performance</div>
-          <div class="what"><code>range=custom&amp;from&amp;to</code>. En fazla 92 gün.</div>
-          <div class="flag"><b>BF_CUSTOM_RANGE</b><span class="chip live">Canlı</span></div>
+          <div class="what">Performansta serbest tarih aralığı (en fazla 92 gün).</div>
+          <div class="flag"><b>Performans</b><span class="chip ok">Açıldı</span></div>
         </div>
       </div>
     </div>
-
-    <div class="note">
-      <strong>Sonra.</strong> Gönderiye bağlı olmayan merkez transferi (ekipman, evrak, kart) için öneri: <code>transfers/outgoing</code> gövdesine <code>items: [{kind: EQUIPMENT|DOCUMENT|CARD, description, quantity}]</code>. Bayrak <code>BF_FREE_TRANSFER</code> duruyor. Ekran, uç kesinleşince yazılacak.
-    </div>
   </div>
-  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>04</b> / 06</span></footer>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>07</b> / 10</span></footer>
 </section>
 
 <section class="sheet page">
   <header class="head">
     <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
-    <div class="meta">Veri · 05</div>
-  </header>
-  <div class="flow"></div>
-  <div class="body">
-    <h2>Uç değil, atama kaydı</h2>
-    <p class="sub">1a ve 4 aynı soru. <code>GET agency/couriers</code> yalnız aktif kurye-acente atamasını döndürüyor. Uygulama bu listeyi olduğu gibi basıyor.</p>
-
-    <div class="qs">
-      <div class="q">
-        <div class="num">1</div>
-        <p><strong>Panelde kurye oluşturulunca atama kendiliğinden yazılıyor mu?</strong> Yoksa ayrı bir “acenteye bağla” adımı mı var?</p>
-      </div>
-      <div class="q">
-        <div class="num">2</div>
-        <p><strong>Hangi <code>statusCode</code> listeye düşüyor?</strong> Onay bekleyen atama görünmüyor mu?</p>
-      </div>
-      <div class="q">
-        <div class="num">3</div>
-        <p><strong>Acente kullanıcısı, kuryenin bağlandığı birimle aynı birimde mi?</strong> Başka birimdeki atama bu oturumda gelmez.</p>
-      </div>
-    </div>
-
-    <div class="split">
-      <div class="card mini">
-        <h3>Cihazda hızlı ayrım</h3>
-        <ul>
-          <li>Test acentesiyle gir, Kuryeler sekmesini aç.</li>
-          <li>Liste boşsa atama yok.</li>
-          <li>Hata şeridi varsa yetki ya da birim sorunu.</li>
-        </ul>
-      </div>
-      <div class="card mini">
-        <h3>Uç gelince mobil</h3>
-        <ul>
-          <li>A2: yalnız <code>BF_COURIER_CREATE</code> açılır.</li>
-          <li>A1: profil kartı eklenir.</li>
-          <li>DOA: yetki açılınca menüde kod değişmeden görünür.</li>
-          <li>Diğer hazır bayraklar, alan adı Swagger’la aynıysa kod değişmeden açılır.</li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="note">
-      <strong>Kontrol edilecek kayıt.</strong> Panelden açılan test kuryesinin, test acentesine aktif ataması var mı? Atama yoksa ekran doğru çalışıyor ve liste boş kalıyor.
-    </div>
-
-    <div class="card" style="margin-top:3.2mm">
-      <div class="n">Sözleşme notu</div>
-      <p>4. sayfadaki uçların ve şema boş uçların gövde örnekleri <strong>docs/15-onerilen-sube-uclari</strong> içinde; istenirse ayrıca paylaşılır. Bu sayfa istek listesidir. Alan adı canlı Swagger’da farklı gelirse mobil yalnız model katmanını düzeltir, ekranlar aynı kalır.</p>
-    </div>
-  </div>
-  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>05</b> / 06</span></footer>
-</section>
-
-<section class="sheet page">
-  <header class="head">
-    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
-    <div class="meta">Öncelik ve kontrol · 06</div>
+    <div class="meta">Öncelik ve kontrol · 08</div>
   </header>
   <div class="flow"></div>
   <div class="body">
     <h2>Öncelik sırası</h2>
-    <p class="sub">İlk ikisi saha testini doğrudan engelliyor. Her iş bitince aşağıdaki ekrandan birlikte kontrol edilir.</p>
-
+    <p class="sub">İlk ikisi Muhammet Bey'in saha testlerini doğrudan engelliyor.</p>
     <div class="qs">
-      <div class="q">
-        <div class="num">1</div>
-        <p><strong>B1 · Atama kaydı.</strong> Test kuryesinin test acentesine aktif ataması. Madde 1a ve 4 bununla kapanır.</p>
-      </div>
-      <div class="q">
-        <div class="num">2</div>
-        <p><strong>A2 · Kurye daveti.</strong> <code>POST agency/couriers/invitations</code>, aktif atamayla birlikte. Madde 2.</p>
-      </div>
-      <div class="q">
-        <div class="num">3</div>
-        <p><strong>A1 · Bağlı acente.</strong> <code>courier-profile</code> yanıtına <code>agencies</code>. Madde 1b.</p>
-      </div>
-      <div class="q">
-        <div class="num">4</div>
-        <p><strong>DOA yetkisi.</strong> Test kurye hesaplarında <code>courier-doa/config</code> 200 dönmeli. Madde 5.</p>
-      </div>
+      <div class="q"><div class="num">1</div><p><strong>Atama kaydı (s. 04).</strong> Test kuryesi ile test acentesi arasındaki aktif atama. Madde 1 ve 4 bununla kapanır; yeni kod gerekmez.</p></div>
+      <div class="q"><div class="num">2</div><p><strong>Kurye daveti (s. 05).</strong> Acentenin uygulamadan kurye ekleyebilmesi. Madde 2.</p></div>
+      <div class="q"><div class="num">3</div><p><strong>Bağlı acente bilgisi (s. 05).</strong> Kuryenin kendi acentesini görmesi. Madde 1'in kurye tarafı.</p></div>
+      <div class="q"><div class="num">4</div><p><strong>DOA yetkisi (s. 06).</strong> Test kurye hesaplarında DOA'nın açılması. Madde 5.</p></div>
     </div>
 
-    <h2 style="margin-top:6mm">DOA · madde 5</h2>
-    <p class="sub">DOA Saha uygulamada var ve canlı servise bağlı. Kurye menüsünde duruyor, acente girişinde yok.</p>
-    <div class="cards">
-      <div class="card">
-        <div class="n">Yetki</div>
-        <p>Girişten sonra <code>GET courier-doa/config</code> çağrılır. <strong>200</strong> menüyü açar, <strong><code>403 DOA_NOT_ENABLED</code></strong> gizler. Test kurye hesaplarında yetkinin açılmasını rica ediyoruz.</p>
-      </div>
-      <div class="card">
-        <div class="n">Acente tarafı</div>
-        <p>Acente ekranında DOA henüz yok. Acentenin yapacağı işler Muhammed Bey ile netleşince gereken <strong>acente uçları ayrıca iletilecek</strong>.</p>
-      </div>
-    </div>
-
-    <div class="group" style="margin-top:6mm">
-      <div class="glabel"><b>Ekranda kontrol</b><span>Uygulamada nereden bakılır</span></div>
-      <div class="rows">
-        <div class="row">
-          <div class="ep">B1 · A1</div>
-          <div class="what"><strong>İş Ortağı</strong> girişi &gt; <strong>Kuryeler</strong>. Atama doğruysa kurye listelenir. Kuryeye dokununca plaka, araç ve cihaz (<code>agency/couriers/{id}</code>).</div>
-          <div class="flag"><b>Acente</b>liste</div>
-        </div>
-        <div class="row">
-          <div class="ep">A2</div>
-          <div class="what"><strong>İş Ortağı</strong> &gt; <strong>Kuryeler</strong> &gt; <strong>Kurye Ekle</strong>. Bugün “hazırlanıyor” gösterir, uç gelince form açılır.</div>
-          <div class="flag"><b>Acente</b>form</div>
-        </div>
-        <div class="row">
-          <div class="ep">A1</div>
-          <div class="what"><strong>Kurye</strong> girişi &gt; <strong>Profil</strong> ve ana sayfa. Alan gelince “Bağlı olduğum iş ortağı” kartı.</div>
-          <div class="flag"><b>Kurye</b>profil</div>
-        </div>
-        <div class="row">
-          <div class="ep">Zimmet</div>
-          <div class="what">Acente bir gönderiyi kuryeye zimmetler. <strong>Kurye</strong> &gt; ana sayfa “Okutman gereken n gönderi var” ya da <strong>Zimmet &gt; Kurye</strong>. Satırda <code>shipmentNumber</code>, <code>recipientName</code>, <code>unitName</code>, <code>transferNumber</code> görünür; bu alanların dolu gelmesi gerekir.</div>
-          <div class="flag"><b>Kurye</b><span class="chip ok">Mobil hazır</span></div>
-        </div>
-        <div class="row">
-          <div class="ep">DOA</div>
-          <div class="what"><strong>Kurye</strong> girişi &gt; <strong>Menü</strong> &gt; <strong>DOA Saha</strong>. Yetki açıksa satır görünür. Kayıtlar canlıya düşer, silinemez.</div>
-          <div class="flag"><b>Kurye</b>menü</div>
-        </div>
-      </div>
-    </div>
+    <h2 style="margin-top:6mm">Birlikte kontrol adımları</h2>
+    <p class="sub">Her iş tamamlandığında aşağıdaki sırayla uygulamada deneyebiliriz.</p>
+    <table>
+      <tr><th style="width:7mm">#</th><th style="width:26mm">Kim</th><th style="width:52mm">Uygulamada nerede</th><th>Ne görülmeli</th></tr>
+      <tr><td>1</td><td>Acente</td><td>Kuryeler sekmesi</td><td>Test kuryesi listede görünür.</td></tr>
+      <tr><td>2</td><td>Acente</td><td>Kuryeler &gt; kuryeye dokun</td><td>Plaka, araç, son kullanılan telefon ve izinler görünür.</td></tr>
+      <tr><td>3</td><td>Acente</td><td>Bir gönderiyi kuryeye zimmetle</td><td>Zimmet gönderilir.</td></tr>
+      <tr><td>4</td><td>Kurye</td><td>Ana sayfa &gt; "Okutman gereken n gönderi var"</td><td>Gönderi, gönderen acente ve devir numarasıyla listede görünür.</td></tr>
+      <tr><td>5</td><td>Kurye</td><td>Gönderiyi okut, "Zimmeti kabul et"</td><td>Satır işaretlenir, gönderi görevlere düşer.</td></tr>
+      <tr><td>6</td><td>Kurye</td><td>Profil</td><td>Bağlı olduğu acente görünür (bağlı acente alanı gelince).</td></tr>
+      <tr><td>7</td><td>Acente</td><td>Kuryeler &gt; Kurye Ekle</td><td>Davet SMS'i gider, kurye listeye düşer (davet ucu gelince).</td></tr>
+      <tr><td>8</td><td>Kurye</td><td>Menü &gt; DOA Saha</td><td>DOA bölümü açılır (yetki açılınca).</td></tr>
+    </table>
   </div>
-  <footer class="foot"><span>Dijigoo · 7 Aralık 2026 · branch 1.7.0 · courier 1.11.0</span><span><b>06</b> / 06</span></footer>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>08</b> / 10</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Hesaplar ve sözleşmeler · 09</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Acente hesapları ve sözleşmeler</h2>
+    <p class="sub">Ruken Hanım'ın önceki üç sorusu. Üçü de sunucu ya da panel tarafında bir iş gerektiriyor. Mobil uygulama bu işler bittiğinde ya hiç değişiklik gerektirmiyor ya da küçük bir bağlantı yeterli.</p>
+
+    <article class="req">
+      <div class="top"><h3>Acente şifreleri görülebilir mi?</h3><span class="chip ask">Yeni uç</span></div>
+      <dl class="kv">
+        <dt>Durum</dt>
+        <dd>Kullanıcı adları panelde görülebilir. Şifrelerin ise <strong>görülebilir olmaması gerekir</strong>: güvenlik gereği geri çevrilemeyecek şekilde (hash) saklanır. Şifresini bilmeyen acenteye yeni şifre belirlenir.</dd>
+        <dt>Eksik</dt>
+        <dd>API'de acente için şifre sıfırlama ucu yok. Uygulamadaki "Şifremi unuttum" bu yüzden yalnızca destek bilgisini gösteriyor.</dd>
+        <dt>İstek</dt>
+        <dd>Kısa vadede panelden geçici şifre belirlenmesi. Kalıcı olarak acenteye SMS ya da e-postayla <strong>"şifre belirle" bağlantısı</strong> gönderen bir sıfırlama ucu. Uç gelince "Şifremi unuttum"u ona bağlarız.</dd>
+      </dl>
+    </article>
+
+    <article class="req">
+      <div class="top"><h3>Yeni acenteye aktivasyon gitmiyor</h3><span class="chip ask">Panel</span></div>
+      <dl class="kv">
+        <dt>Durum</dt>
+        <dd>API'de acente kullanıcısı için davet ya da aktivasyon ucu yok. Acente uygulamaya yalnızca kullanıcı adı ve şifreyle giriyor. Kullanıcıyı panel oluşturduğu için bildirimi de panelin göndermesi gerekiyor.</dd>
+        <dt>İstek</dt>
+        <dd>Acente oluşturulunca yetkiliye SMS ya da e-postayla kullanıcı adı ve "şifre belirle" bağlantısı gitsin. <strong>Açık şifre mesajla gönderilmesin.</strong> Yukarıdaki sıfırlama bağlantısıyla aynı altyapı kullanılabilir.</dd>
+      </dl>
+    </article>
+
+    <article class="req">
+      <div class="top"><h3>Başvuruda sözleşme görünmüyor</h3><span class="chip data">İçerik</span></div>
+      <dl class="kv">
+        <dt>Uygulama</dt>
+        <dd>Kurye başvurusunda ("Kurye ol") sözleşme ekranı <strong>var</strong>. Başvurudan önce dört metin tek tek açılıyor, kurye her birini sonuna kadar okumadan onay veremiyor.</dd>
+        <dt>Asıl sorun</dt>
+        <dd>Canlıdaki dört metnin hepsi <strong>taslak</strong> (<code>isDraft: true</code>): Bağımsız Hizmet Sağlayıcı Sözleşmesi, KVKK Aydınlatma, Açık Rıza, Ticari Elektronik İleti. Başlarında "Hukuk ve KVKK danışmanı onayı tamamlanmadan üretim ortamında kullanılmamalıdır" yazıyor, her biri birkaç paragraf.</dd>
+        <dt>İstek</dt>
+        <dd>Hukuk onaylı nihai metinlerin sisteme yüklenmesi (<code>GET courier-consents</code>). Uygulama değişiklik gerektirmeden onları gösterir.</dd>
+        <dt>Web sitesi</dt>
+        <dd>İş ortağı başvuru formu yalnızca talep mesajı iletiyor, sözleşme adımı yok. Web'de de onay isteniyorsa hangi metnin hangi adımda gösterileceğini netleştirelim.</dd>
+        <dt>Soru</dt>
+        <dd>Sorun hangi başvuruda yaşandı: kurye mi, iş ortağı mı; uygulama mı, web mi?</dd>
+      </dl>
+    </article>
+  </div>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>09</b> / 10</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Dağıtım · 10</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Uygulama dağıtımı</h2>
+    <p class="sub">Uygulama mağazada görünmüyor; mağaza açılana kadar acentelere APK ile kurulum yaptırmak mümkün mü?</p>
+
+    <article class="req">
+      <div class="top"><h3>Bugünkü durum</h3><span class="chip later">Bilgi</span></div>
+      <dl class="kv">
+        <dt>Android</dt>
+        <dd>Google Play'de yayımlanmadı. Firebase App Distribution üzerinden yalnızca davet edilen e-posta adreslerine dağıtılıyor. Son sürüm 1.1.7 (2012), kalıcı yayın anahtarıyla imzalı.</dd>
+        <dt>iPhone</dt>
+        <dd>App Store yayını yok. Kullanıcılar uygulama.dijigoo.com adresini ana ekrana ekleyerek kullanıyor.</dd>
+      </dl>
+    </article>
+
+    <article class="req">
+      <div class="top"><h3>APK ile acentelere kurulum</h3><span class="chip ok">Anahtar hazır</span></div>
+      <dl class="kv">
+        <dt>Yanıt</dt>
+        <dd>Sınırlı sayıda acenteyle, geçici süre için <strong>mümkün</strong>. Ön koşul olan yayın anahtarı değişikliği 1.1.7 ile yapıldı.</dd>
+        <dt>Neden</dt>
+        <dd>1.1.6'ya kadar APK, Android'in <strong>test amaçlı geliştirme anahtarıyla</strong> imzalıydı. Mağazaya bu anahtarla çıkılamıyor, kalıcı anahtara geçince eski kurulumlar güncellenemiyor.</dd>
+        <dt>Plan</dt>
+        <dd>Kalıcı anahtar 7 Aralık'ta oluşturuldu, 1.1.7 onunla imzalandı. Test ekibi 1.1.7'ye geçerken eski uygulamayı bir kez silip kuruyor. Acenteler doğrudan 1.1.7 ve sonrasını kuracağı için onları etkilemez. Anahtarın yedeği alınıyor.</dd>
+        <dt>Yöntem</dt>
+        <dd>APK'yı WhatsApp gibi kanallardan elden göndermek yerine Firebase'den dağıtmak. Acente yetkilisi e-postayla davet edilir, yeni sürümde bildirim alır, kimin hangi sürümde olduğu görülür.</dd>
+        <dt>Telefonda</dt>
+        <dd>Mağaza dışı kurulumda telefon "bilinmeyen kaynak" izni isteyebilir, Google Play Protect uyarısı çıkabilir. Acentelere kısa bir kurulum yönergesi hazırlanır.</dd>
+      </dl>
+    </article>
+
+    <h2 style="margin-top:5mm">Kim ne yapacak</h2>
+    <table>
+      <tr><th style="width:30mm">Taraf</th><th>İş</th><th style="width:26mm">Durum</th></tr>
+      <tr><td><strong>Mobil (biz)</strong></td><td>Zimmet listesi, kurye detayı, stok sayaçları, gün seçimi, serbest tarih aralığı, bağlı acente kartı, başvuruda sözleşme okuma ekranı, kalıcı yayın anahtarı.</td><td><span class="chip ok">1.1.7'de tamam</span></td></tr>
+      <tr><td><strong>Mobil (biz)</strong></td><td>Kurye ekleme ve "Şifremi unuttum": ekranlar hazır, sunucu uçları gelince bağlanacak.</td><td><span class="chip later">Uca bağlı</span></td></tr>
+      <tr><td><strong>Mobil (biz)</strong></td><td>Acente kurulum yönergesi, Google Play mağaza hazırlığı.</td><td><span class="chip data">Sırada</span></td></tr>
+      <tr><td><strong>Backend / panel</strong></td><td>Atama kaydı, kurye daveti, bağlı acente alanı, DOA yetkisi, zimmet alanları (s. 04–06).</td><td><span class="chip ask">Bekleniyor</span></td></tr>
+      <tr><td><strong>Backend / panel</strong></td><td>Acente şifre sıfırlama ve aktivasyon bağlantısı, nihai sözleşme metinleri (s. 09).</td><td><span class="chip ask">Bekleniyor</span></td></tr>
+    </table>
+  </div>
+  <footer class="foot"><span>Dijigoo · 7 Aralık 2026 · branch 1.7.0 · courier 1.11.0</span><span><b>10</b> / 10</span></footer>
 </section>
 
 </body>
+
 </html>

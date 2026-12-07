@@ -34,6 +34,16 @@ abstract final class BranchFeatures {
   /// (branch.yaml 1.7.0, 07.12.2026).
   static const courierDevice = true;
 
+  /// GET branch/stock-summary: depoda / kuryede / yolda / iade bekleyen
+  /// (branch.yaml 1.7.0).
+  static const branchStockCounters = true;
+
+  /// Gönderiler listesinde gün seçimi (`branch/dispatch?date=`, 1.7.0).
+  static const shipmentDate = true;
+
+  /// Performansta serbest aralık (`range=custom&from&to`, en fazla 92 gün).
+  static const customDateRange = true;
+
   // ---- Yok / taslak (boş durum) ----
   /// Yeni kurye / davet (`POST agency/couriers/invitations`): yok.
   static const courierCreate = bool.fromEnvironment('BF_COURIER_CREATE');
@@ -55,20 +65,11 @@ abstract final class BranchFeatures {
   /// Gün sonu kapatma: uç yok.
   static const endOfDayClose = bool.fromEnvironment('BF_EOD_CLOSE');
 
-  /// Şube stok sayaçları: uç yok.
-  static const branchStockCounters = bool.fromEnvironment('BF_STOCK_COUNTERS');
-
   /// Gönderiye bağlı olmayan merkez transferi (ekipman, evrak, kart): yok.
   static const freeTransferItems = bool.fromEnvironment('BF_FREE_TRANSFER');
 
   /// Ürün eşleştirme, manifesto: yok.
   static const productMatch = bool.fromEnvironment('BF_PRODUCT_MATCH');
-
-  /// Gönderiler listesinde gün seçimi (`branch/dispatch?date=`).
-  static const shipmentDate = bool.fromEnvironment('BF_SHIPMENT_DATE');
-
-  /// Serbest tarih aralığı (performans yalnız today/7d/30d).
-  static const customDateRange = bool.fromEnvironment('BF_CUSTOM_RANGE');
 
   /// Şube destek hattı (E.164). Önerilen `agency.supportPhone` gelene kadar
   /// yedek: `--dart-define=SUBE_SUPPORT_PHONE=+90…`. Boşsa bekleme durumu.
