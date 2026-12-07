@@ -40,6 +40,32 @@ class Vault {
     return id;
   }
 
+  static const _hardware = 'dg.hardware_id';
+  static const _hardwareOptions = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
+
+  /// iOS kalıcı cihaz kimliği. Keychain'de durur: uygulama silinip yeniden
+  /// kurulsa da değişmez. `ThisDeviceOnly`: yedekten yeni telefona taşınmaz,
+  /// yani başka cihazda aynı kimlik çıkmaz. Hiçbir çıkış akışı bunu silmez.
+  /// Keychain okunamazsa null (geçici kimlik göndermek yanıltır).
+  Future<String?> iosHardwareId() async {
+    if (_memoryOnly) return null;
+    try {
+      final existing = await _storage
+          .read(key: _hardware, iOptions: _hardwareOptions)
+          .timeout(_ioTimeout);
+      if (existing != null && existing.length == 36) return existing;
+      final id = newUuid();
+      await _storage
+          .write(key: _hardware, value: id, iOptions: _hardwareOptions)
+          .timeout(_ioTimeout);
+      return id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> saveTokens({
     required String accessToken,
     required String refreshToken,

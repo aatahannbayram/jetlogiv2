@@ -1226,6 +1226,10 @@ class PanelApi {
     );
   }
 
+  /// JetDiji `DeviceRequest` şemasına `hardwareId` eklenince true yapılır.
+  /// O zamana kadar bilinmeyen alan göndermeyelim (400 riski).
+  static const sendHardwareId = false;
+
   /// Cihaz kaydı: push token ve bekleyen işlem sayısı (merkezin senkron
   /// izlemesi için). İdempotent; girişte ve token yenilenince çağrılır.
   Future<void> registerDevice({
@@ -1234,6 +1238,10 @@ class PanelApi {
     required String appVersion,
     String? pushToken,
     int pendingOperationCount = 0,
+    String? osVersion,
+    String? deviceModel,
+    Map<String, bool>? permissions,
+    String? hardwareId,
   }) async {
     try {
       await dio.put<Map<String, dynamic>>(
@@ -1242,6 +1250,12 @@ class PanelApi {
           'deviceId': deviceId,
           'platform': platform,
           'appVersion': appVersion,
+          // Bilinmeyen alan gönderilmez: sunucu eski değeri korur.
+          // `permissions: null` kaydı siler, o yüzden null hiç yollanmaz.
+          'osVersion': ?osVersion,
+          'deviceModel': ?deviceModel,
+          'permissions': ?permissions,
+          if (sendHardwareId) 'hardwareId': ?hardwareId,
           if (pushToken != null && pushToken.isNotEmpty) ...{
             'pushProvider': 'FCM',
             'pushToken': pushToken,

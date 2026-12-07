@@ -26,6 +26,7 @@ import 'api/panel_client.dart';
 import 'api/panel_models.dart';
 import 'data/outbox.dart';
 import 'data/vault.dart';
+import 'device_profile.dart';
 import 'geo.dart';
 import 'l10n.dart';
 import 'launchers.dart';
@@ -1416,6 +1417,7 @@ class SessionController extends ChangeNotifier {
     try {
       final deviceId = await vault?.installationId();
       if (deviceId == null) return;
+      final profile = await readDeviceProfile(vault: vault);
       await client.registerDevice(
         deviceId: deviceId,
         platform: defaultTargetPlatform == TargetPlatform.iOS
@@ -1424,6 +1426,10 @@ class SessionController extends ChangeNotifier {
         appVersion: kAppVersion,
         pushToken: FieldPush.token,
         pendingOperationCount: outbox.pendingCount,
+        osVersion: profile.osVersion,
+        deviceModel: profile.deviceModel,
+        permissions: profile.permissions,
+        hardwareId: profile.hardwareId,
       );
     } catch (_) {
       // Kayıt bir sonraki girişte / yenilemede tekrar denenir.
