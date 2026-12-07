@@ -486,6 +486,41 @@ void main() {
       expect(items.single.warehouseId, 'wh-1');
     });
 
+    test(
+      'fetchCustody devir kalemini kaynağıyla, eldekini ayrı okur',
+      () async {
+        final dio = _mockDio(
+          (_) => {
+            'success': true,
+            'data': {
+              'items': [
+                {
+                  'itemId': 'it-1',
+                  'shipmentId': 's-1',
+                  'shipmentNumber': 'SN-1',
+                  'recipientName': 'Ayşe',
+                  'transferNumber': 'TR-77',
+                  'unitName': 'Güney Acente',
+                  'since': '2026-12-07T09:00:00.000Z',
+                },
+              ],
+              'held': [
+                {'shipmentId': 's-9', 'shipmentNumber': 'SN-9'},
+              ],
+            },
+          },
+        );
+        final items = await PanelApi(dio).fetchCustody();
+        final pending = items.firstWhere((c) => c.barcode == 'SN-1');
+        expect(pending.awaitsAccept, isTrue);
+        expect(pending.transferItemId, 'it-1');
+        expect(pending.transferNumber, 'TR-77');
+        expect(pending.sourceName, 'Güney Acente');
+        final held = items.firstWhere((c) => c.barcode == 'SN-9');
+        expect(held.awaitsAccept, isFalse);
+      },
+    );
+
     test('returnCustodyUnit warehouseId gönderir', () async {
       String? seenPath;
       Map<String, dynamic>? seenBody;

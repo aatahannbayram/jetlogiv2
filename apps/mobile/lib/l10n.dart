@@ -714,6 +714,18 @@ class L10n {
   String readCount(int n) => _t('$n okundu', '$n read');
   String get beep => _t('Bip', 'Beep');
   String get noScansYet => _t('Henüz taranan gönderi yok', 'No scanned shipments yet');
+  String awaitingCustodyTitle(int n) =>
+      _t('Kabul bekleyen zimmet ($n)', 'Custody awaiting acceptance ($n)');
+  String get pendingCustodyHint => _t(
+    'İş ortağının sana zimmetlediği gönderiler. Her birini okutup kabul et.',
+    'Shipments your partner assigned to you. Scan each one to accept it.',
+  );
+  String get pendingCustodyEmpty =>
+      _t('Kabul bekleyen zimmet yok', 'No custody awaiting acceptance');
+  String pendingCustodyScanned(int done, int total) =>
+      _t('$done / $total okutuldu', '$done / $total scanned');
+  String get custodyLoadFailed =>
+      _t('Zimmet listesi alınamadı', 'Could not load custody list');
   String get complete => _t('Tamamla', 'Complete');
   String get handoverFailed => _t('Devir gönderilemedi, tekrar deneyin.', 'Handover failed. Try again.');
   String get branchHandoverDoneTitle =>

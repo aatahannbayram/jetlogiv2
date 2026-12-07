@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/models.dart';
 import '../l10n.dart';
 import '../scan.dart';
 import '../session.dart';
@@ -148,6 +149,8 @@ class _ZimmetScreenState extends ConsumerState<ZimmetScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
               child: BarcodeScanPane(onDetect: _onCode, known: known),
             ),
+            if (s.zimmetMode == 'kurye')
+              _PendingCustody(session: s, scanned: known),
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -268,6 +271,122 @@ class _ZimmetScreenState extends ConsumerState<ZimmetScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Kurye sekmesi: iş ortağının zimmetleyip kuryenin okutarak kabul etmesini
+/// bekleyen kalemler (`courier-custody/pending` → `items`). Okutulan kalem
+/// işaretlenir; kabul "Zimmeti kabul et" ile sunucuya gider.
+class _PendingCustody extends StatelessWidget {
+  const _PendingCustody({required this.session, required this.scanned});
+
+  final SessionController session;
+  final Set<String> scanned;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final s = session;
+    final items = s.pendingCustody;
+    final done = items.where((c) => scanned.contains(c.barcode)).length;
+    return Padding(
+      key: const Key('zimmet-pending'),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l.awaitingCustodyTitle(items.length),
+                  style: Dg.ui(size: 15, weight: FontWeight.w700),
+                ),
+              ),
+              if (items.isNotEmpty)
+                Text(
+                  l.pendingCustodyScanned(done, items.length),
+                  style: Dg.ui(size: 13, color: Dg.ink2),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(l.pendingCustodyHint, style: Dg.ui(size: 13, color: Dg.ink3)),
+          const SizedBox(height: 10),
+          if (s.custodyLoadFailed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: DgRetryBanner(
+                key: const Key('zimmet-pending-retry'),
+                message: l.custodyLoadFailed,
+                onRetry: s.loadCustody,
+                retryLabel: l.retryNow,
+              ),
+            ),
+          if (items.isEmpty && s.custodyLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else if (items.isEmpty && !s.custodyLoadFailed)
+            Text(l.pendingCustodyEmpty, style: Dg.ui(size: 14, color: Dg.ink3))
+          else
+            for (final c in items) ...[
+              _PendingRow(item: c, scanned: scanned.contains(c.barcode)),
+              const SizedBox(height: 8),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PendingRow extends StatelessWidget {
+  const _PendingRow({required this.item, required this.scanned});
+
+  final CustodyItemDto item;
+  final bool scanned;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = [
+      if ((item.sourceName ?? '').isNotEmpty) item.sourceName!,
+      if ((item.transferNumber ?? '').isNotEmpty) item.transferNumber!,
+    ].join(' · ');
+    return DgCard(
+      key: Key('zimmet-pending-${item.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          DgIcon(
+            scanned ? LucideIcons.circleCheck : LucideIcons.circle,
+            size: 18,
+            color: scanned ? Dg.ok : Dg.ink3,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Mono(
+                  item.barcode ?? item.id,
+                  size: 14,
+                  weight: FontWeight.w700,
+                  color: Dg.ink,
+                ),
+                if (item.description.isNotEmpty)
+                  Text(
+                    item.description,
+                    style: Dg.ui(size: 13, color: Dg.ink2),
+                  ),
+                if (source.isNotEmpty)
+                  Text(source, style: Dg.ui(size: 12, color: Dg.ink3)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

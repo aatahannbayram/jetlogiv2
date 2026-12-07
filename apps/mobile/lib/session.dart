@@ -683,6 +683,10 @@ class SessionController extends ChangeNotifier {
 
   List<CustodyItemDto> custodyItems = const [];
   bool custodyLoading = false;
+
+  /// Son zimmet okuması başarısız oldu. Ekran boş liste yerine
+  /// "tekrar dene" gösterir; eldeki liste korunur.
+  bool custodyLoadFailed = false;
   bool custodyHandoverPending = false;
 
   /// Kuryenin bildirdiği zimmet uyuşmazlıkları (yeniden eskiye).
@@ -695,10 +699,18 @@ class SessionController extends ChangeNotifier {
       if (!_usesPanelTasks || c.transferItemId != null) c,
   ];
 
+  /// Kabul bekleyen devir kalemleri (iş ortağı ya da depo zimmetledi).
+  List<CustodyItemDto> get pendingCustody => [
+    for (final c in custodyItems)
+      if (c.awaitsAccept) c,
+  ];
+
   void setZimmetMode(String mode) {
     zimmetMode = mode;
     notifyListeners();
-    if (mode == 'sube' && custodyItems.isEmpty) unawaited(loadCustody());
+    // Kurye sekmesi kabul bekleyenleri listeler; iş ortağının yeni
+    // zimmeti görünsün diye her açılışta yenilenir.
+    if (mode == 'kurye' || custodyItems.isEmpty) unawaited(loadCustody());
   }
 
   void addZimmetScan([String? code]) {
@@ -730,12 +742,15 @@ class SessionController extends ChangeNotifier {
       notifyListeners();
       try {
         custodyItems = await client.fetchCustody();
+        custodyLoadFailed = false;
       } on PanelApiException catch (e) {
         if (e.statusCode == 401) {
           expirePanelSession();
           return;
         }
+        custodyLoadFailed = true;
       } catch (_) {
+        custodyLoadFailed = true;
       } finally {
         custodyLoading = false;
         notifyListeners();
@@ -749,8 +764,10 @@ class SessionController extends ChangeNotifier {
     try {
       custodyItems = await client.fetchCustody(type: 'parcel');
       liveApi = client.lastWasLive;
+      custodyLoadFailed = false;
     } catch (_) {
       // elimizdeki listeyi koru, ekran son bilinen haliyle kalsın
+      custodyLoadFailed = true;
     } finally {
       custodyLoading = false;
       notifyListeners();

@@ -1133,6 +1133,9 @@ class PanelApi {
           json['since'] as String? ?? json['acquiredAt'] as String? ?? '',
       warehouseId: json['warehouseId'] as String?,
       transferItemId: json['itemId'] as String?,
+      transferNumber: json['transferNumber'] as String?,
+      sourceName:
+          json['unitName'] as String? ?? json['fromCourierName'] as String?,
     );
   }
 

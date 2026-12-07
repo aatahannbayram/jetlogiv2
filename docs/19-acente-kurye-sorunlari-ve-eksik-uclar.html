@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Dijigoo — Acente ve kurye sorunları, eksik uçlar</title>
+<style>
+  @font-face { font-family: Inter; font-weight: 400; font-style: normal; src: url("assets/inter/Inter-400.ttf") format("truetype"); }
+  @font-face { font-family: Inter; font-weight: 500; font-style: normal; src: url("assets/inter/Inter-500.ttf") format("truetype"); }
+  @font-face { font-family: Inter; font-weight: 600; font-style: normal; src: url("assets/inter/Inter-600.ttf") format("truetype"); }
+  @font-face { font-family: Inter; font-weight: 700; font-style: normal; src: url("assets/inter/Inter-700.ttf") format("truetype"); }
+
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { font-family: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; color: #0A0F2B; }
+
+  .sheet {
+    width: 210mm;
+    height: 297mm;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+  .sheet:last-child { page-break-after: auto; break-after: auto; }
+
+  .flow {
+    height: 3px;
+    background: linear-gradient(90deg, #9404FD 0%, #5140FC 34%, #0E97FD 68%, #00EAFE 100%);
+  }
+
+  /* ——— Kapak ——— */
+  .cover {
+    background: #01061F;
+    color: #fff;
+    padding: 18mm 16mm 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .cover .logo { height: 13mm; width: auto; display: block; }
+  .cover .kicker {
+    margin-top: 16mm;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #00EAFE;
+  }
+  .cover h1 {
+    margin: 5mm 0 0;
+    font-size: 38px;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+    max-width: 11ch;
+  }
+  .cover .lede {
+    margin: 6mm 0 0;
+    max-width: 34ch;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: #C5CAD3;
+  }
+  .cover .flow { width: 42mm; margin-top: 8mm; border-radius: 2px; }
+  .toc { margin-top: 14mm; display: grid; gap: 0; max-width: 132mm; }
+  .toc a, .toc div {
+    display: grid;
+    grid-template-columns: 12mm 1fr;
+    gap: 3mm;
+    align-items: baseline;
+    padding: 3.2mm 0;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    color: #E8EEF8;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .toc div:last-child { border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .toc b {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: #00EAFE;
+  }
+  .cover .spacer { flex: 1; min-height: 10mm; }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 3.5mm;
+    margin-bottom: 8mm;
+  }
+  .stat {
+    border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.04);
+    border-radius: 3mm;
+    padding: 4.5mm 4mm 4mm;
+  }
+  .stat b {
+    display: block;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .stat span {
+    display: block;
+    margin-top: 2mm;
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: #C5CAD3;
+  }
+  .cover-foot {
+    margin: 0 -16mm;
+    padding: 5mm 16mm 6mm;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+    justify-content: space-between;
+    gap: 8mm;
+    font-size: 10px;
+    line-height: 1.4;
+    color: #9AA3B5;
+  }
+  .cover-foot strong { color: #fff; font-weight: 600; }
+
+  /* ——— İç sayfa ——— */
+  .page { background: #F4F5F8; }
+  .head {
+    height: 20mm;
+    padding: 6mm 14mm 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .head .logo { height: 8.2mm; width: auto; display: block; }
+  .head .meta {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #5B6472;
+    padding-bottom: 1mm;
+  }
+  .body { padding: 7mm 14mm 0; }
+  .foot {
+    position: absolute;
+    left: 14mm;
+    right: 14mm;
+    bottom: 6mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: #5B6472;
+    border-top: 1px solid #E2E5EE;
+    padding-top: 2.5mm;
+  }
+  .foot b { color: #0A0F2B; font-weight: 600; }
+
+  h2 {
+    margin: 0 0 1.5mm;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+  .sub {
+    margin: 0 0 4.5mm;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #374151;
+    max-width: 92ch;
+  }
+  h3 {
+    margin: 0 0 1.5mm;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 2.5mm; overflow: hidden; }
+  th {
+    text-align: left;
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #5B6472;
+    background: #EEF0F6;
+    padding: 2.4mm 3mm;
+  }
+  td {
+    padding: 2.6mm 3mm;
+    font-size: 10px;
+    line-height: 1.35;
+    color: #374151;
+    vertical-align: top;
+    border-top: 1px solid #E8EAF1;
+  }
+  td.issue { color: #0A0F2B; font-weight: 600; }
+  code, .mono {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.92em;
+  }
+
+  .chip {
+    display: inline-block;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.7mm 1.8mm;
+    border-radius: 99px;
+    white-space: nowrap;
+  }
+  .ok { background: #E5F6EA; color: #146C36; }
+  .ask { background: #E7EEFF; color: #1E40AF; }
+  .data { background: #FFF3E6; color: #9A3412; }
+  .live { background: #E6F8FB; color: #0E7490; }
+  .later { background: #EEEFF3; color: #374151; }
+  .empty { background: #F3E8FF; color: #6D28D9; }
+
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+  .card {
+    background: #fff;
+    border-radius: 2.5mm;
+    padding: 3.6mm 4mm 3.8mm;
+    border: 1px solid #E6E8F0;
+  }
+  .card .n {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #2563FF;
+    margin-bottom: 1.2mm;
+  }
+  .card p { margin: 0; font-size: 10.5px; line-height: 1.4; color: #374151; }
+  .card strong { color: #0A0F2B; }
+
+  .req {
+    background: #fff;
+    border-radius: 2.5mm;
+    border: 1px solid #E6E8F0;
+    padding: 4mm 4.5mm 4.2mm;
+    margin-bottom: 3.2mm;
+  }
+  .req .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4mm; }
+  .req p { margin: 1.6mm 0 0; font-size: 10.5px; line-height: 1.42; color: #374151; }
+  pre {
+    margin: 2.4mm 0 0;
+    background: #01061F;
+    color: #E8EEF8;
+    border-radius: 2mm;
+    padding: 2.8mm 3.2mm;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 8.4px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+  }
+  .k { color: #7DD3FC; }
+  .s { color: #C4B5FD; }
+
+  .group { margin: 0 0 3.2mm; }
+  .glabel {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0 0 1.4mm;
+  }
+  .glabel b { font-size: 11.5px; letter-spacing: -0.02em; }
+  .glabel span { font-size: 9.5px; color: #5B6472; }
+
+  .row {
+    display: grid;
+    grid-template-columns: 28mm 1fr 38mm;
+    gap: 3mm;
+    background: #fff;
+    border-top: 1px solid #E8EAF1;
+    padding: 2.2mm 3mm;
+  }
+  .group .row:first-of-type { border-top: 0; border-radius: 2.5mm 2.5mm 0 0; }
+  .group .row:last-of-type { border-radius: 0 0 2.5mm 2.5mm; }
+  .rows { border-radius: 2.5mm; overflow: hidden; border: 1px solid #E6E8F0; }
+  .row .ep { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 8.6px; font-weight: 600; color: #0A0F2B; line-height: 1.35; }
+  .row .what { font-size: 10px; line-height: 1.35; color: #374151; }
+  .row .flag { font-size: 9px; line-height: 1.35; color: #5B6472; text-align: right; }
+  .row .flag b { display: block; color: #0A0F2B; font-weight: 600; font-size: 9.5px; }
+
+  .qs { display: grid; gap: 2.6mm; }
+  .q {
+    display: grid;
+    grid-template-columns: 8mm 1fr;
+    gap: 2mm;
+    background: #fff;
+    border: 1px solid #E6E8F0;
+    border-radius: 2.5mm;
+    padding: 3.2mm 3.6mm;
+  }
+  .q .num {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: #2563FF;
+    line-height: 1;
+  }
+  .q p { margin: 0; font-size: 11px; line-height: 1.4; color: #374151; }
+  .q strong { color: #0A0F2B; }
+
+  .note {
+    margin-top: 3.2mm;
+    background: #fff;
+    border-left: 3px solid #2563FF;
+    border-radius: 0 2.5mm 2.5mm 0;
+    padding: 3.2mm 4mm;
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: #374151;
+  }
+  .note strong { color: #0A0F2B; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin-top: 3.2mm; }
+  .mini h3 { font-size: 12px; }
+  .mini p { margin: 0; font-size: 10.5px; line-height: 1.42; color: #374151; }
+  .mini li { font-size: 10.5px; line-height: 1.4; color: #374151; margin: 0 0 1mm; }
+  .mini ul { margin: 1mm 0 0; padding-left: 4mm; }
+</style>
+</head>
+<body>
+
+<section class="sheet cover">
+  <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_white.png" alt="Dijigoo" />
+  <div class="kicker">Saha raporu · 7 Aralık 2026</div>
+  <h1>Acente ve kurye sorunları</h1>
+  <p class="lede">Beş maddelik saha testi, mobilde kapanan iş ve uygulamanın hâlâ beklediği backend uçları.</p>
+  <div class="flow"></div>
+  <div class="toc">
+    <div><b>02</b><span>Beş maddenin sonucu ve mobilde kapananlar</span></div>
+    <div><b>03</b><span>Bu testten iki istek: bağlı acente, kurye daveti</span></div>
+    <div><b>04</b><span>Uygulamanın beklediği uçlar</span></div>
+    <div><b>05</b><span>Atama kaydı: üç soru</span></div>
+    <div><b>06</b><span>Öncelik, DOA yetkisi ve ekranda kontrol</span></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="stats">
+    <div class="stat"><b>5</b><span>saha maddesi incelendi</span></div>
+    <div class="stat"><b>1</b><span>mobil tarafta kapandı</span></div>
+    <div class="stat"><b>6</b><span>uç veya alan hâlâ yok</span></div>
+  </div>
+  <div class="cover-foot">
+    <div><strong>Karşılaştırma</strong><br>branch.yaml 1.7.0 · courier.yaml 1.11.0<br>api-mobile.dijigoo.com</div>
+    <div><strong>Uygulama</strong><br>Dijigoo saha 1.1.5<br>Backend için · Ruken</div>
+    <div><strong>DOA · madde 5</strong><br>Kurye tarafında var, yetkiye bağlı.<br>Acente kapsamı Muhammed ile.</div>
+  </div>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Özet · 02</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Beş maddenin sonucu</h2>
+    <p class="sub">Okuma şemayla birebir uyuşuyor. 1a ve 4 veri kaydı, 1b ve 2 eksik uç, 5 yetki ve kapsam. Zimmet listesi mobil tarafta kapatıldı.</p>
+    <table>
+      <tr><th style="width:8mm">#</th><th style="width:42mm">Sorun</th><th>Kök neden</th><th style="width:28mm">Kimde</th><th style="width:32mm">Durum</th></tr>
+      <tr>
+        <td>1a</td>
+        <td class="issue">Acente bağlı kuryeyi görmüyor</td>
+        <td><code>GET agency/couriers</code> yalnız aktif atamayı döner.</td>
+        <td>Panel verisi</td>
+        <td><span class="chip data">Veri · B1</span></td>
+      </tr>
+      <tr>
+        <td>1b</td>
+        <td class="issue">Kurye kendi acentesini görmüyor</td>
+        <td>Kurye profilinde bağlı acente alanı yok.</td>
+        <td>Backend</td>
+        <td><span class="chip ask">Alan · A1</span></td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td class="issue">Uygulamadan kurye eklenemiyor</td>
+        <td><code>POST agency/couriers/invitations</code> canlıda yok. Düğme “hazır değil” açıyor.</td>
+        <td>Backend</td>
+        <td><span class="chip ask">Uç · A2</span></td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td class="issue">Kurye zimmet listesini görmüyor</td>
+        <td>Bekleyen zimmet çekiliyordu, hiçbir ekranda yoktu.</td>
+        <td>Mobil</td>
+        <td><span class="chip ok">Düzeltildi</span></td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td class="issue">Yeni acente ve kurye görünmüyor</td>
+        <td>1a ile aynı: atama kaydı eksik ya da başka birimde.</td>
+        <td>Panel verisi</td>
+        <td><span class="chip data">Veri · B1</span></td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td class="issue">Acentede DOA alanı yok</td>
+        <td>DOA kurye menüsünde. <code>courier-doa/config</code> 403 dönen hesapta gizli. Acente tarafı kapsam bekliyor.</td>
+        <td>Backend + kapsam</td>
+        <td><span class="chip ask">Yetki · 06</span></td>
+      </tr>
+    </table>
+
+    <h2 style="margin-top:6mm">Mobilde kapananlar</h2>
+    <p class="sub">Zimmet ekranı bu dalda düzeltildi. Kurye detayı, uç canlıya geldiği için açıldı.</p>
+    <div class="cards">
+      <div class="card">
+        <div class="n">Zimmet</div>
+        <p><strong>Kabul bekleyen zimmet (n)</strong> kurye sekmesinde listeleniyor. Satırda gönderi no, alıcı, kaynak acente ve devir no var. Okutulan kalem işaretlenir, “x / n okutuldu” sayacı görünür.</p>
+      </div>
+      <div class="card">
+        <div class="n">Ana sayfa</div>
+        <p><strong>“Okutman gereken n gönderi var”</strong> kartı bu listeyi açar. Kaynak <code>courier-custody/pending</code> → <code>items</code>.</p>
+      </div>
+      <div class="card">
+        <div class="n">Hata</div>
+        <p>Liste alınamazsa boş ekran yerine <strong>“Zimmet listesi alınamadı”</strong> ve tekrar dene çıkar. 401 dışındaki hatalar artık yutulmuyor.</p>
+      </div>
+      <div class="card">
+        <div class="n">Kurye detayı</div>
+        <p><code>GET agency/couriers/{id}</code> canlıya geldi. Plaka, araç, son cihaz ve izinler açıldı. Liste her açılışta yenilenir.</p>
+      </div>
+    </div>
+  </div>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>02</b> / 06</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Bu testten · 03</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Bu testten iki istek</h2>
+    <p class="sub">Yazma uçları mevcut sözleşmeyle aynı: <code>Idempotency-Key</code> zorunlu, yanıt <code>{success, data}</code>, hata <code>error.code</code>.</p>
+
+    <article class="req">
+      <div class="top">
+        <h3>A1 · Kuryenin bağlı olduğu acente</h3>
+        <span class="chip ask">Madde 1b</span>
+      </div>
+      <p><code>GET courier-profile</code> yanıtına alan eklensin. Kurye birden fazla acenteye bağlı olabildiği için liste. Alan gelince Profil ve ana sayfaya “Bağlı olduğum iş ortağı” kartı konacak. Küçük iş.</p>
+<pre>{
+  <span class="k">"agencies"</span>: [{
+    <span class="k">"id"</span>: <span class="s">"uuid"</span>,
+    <span class="k">"name"</span>: <span class="s">"Güney Acente"</span>,
+    <span class="k">"code"</span>: <span class="s">"AC-12"</span>,
+    <span class="k">"phone"</span>: <span class="s">"+90…"</span>,
+    <span class="k">"isPrimary"</span>: true,
+    <span class="k">"validFrom"</span>: <span class="s">"2026-12-01T00:00:00Z"</span>
+  }]
+}</pre>
+    </article>
+
+    <article class="req">
+      <div class="top">
+        <h3>A2 · Uygulamadan kurye ekleme</h3>
+        <span class="chip ask">Madde 2</span>
+      </div>
+      <p><code>POST agency/couriers/invitations</code>, yetki <code>manage</code>. SMS ile kayıt bağlantısı gider ve kurye bu acenteye aktif atamayla bağlanır. Kayıtlı telefonda <code>409 COURIER_EXISTS</code>. İstemci hazır; uç gelince yalnız <code>BF_COURIER_CREATE</code> açılır. Alternatif: panelin kurye oluşturma ucu acente oturumuna açılır, mobil ona uyarlanır.</p>
+<pre><span class="k">POST</span> /agency/couriers/invitations
+{
+  <span class="k">"fullName"</span>: <span class="s">"Ali Veli"</span>,
+  <span class="k">"phone"</span>: <span class="s">"+905…"</span>,
+  <span class="k">"vehicleType"</span>: <span class="s">"MOTORCYCLE"</span>,
+  <span class="k">"plate"</span>: <span class="s">"06 ABC 123"</span>
+}</pre>
+    </article>
+
+    <div class="note">
+      <strong>Atama şart.</strong> Davet, kuryeyi listeye düşüren aktif kurye-acente kaydını da oluşturmalı. Kayıt oluşmazsa A2 uç verse bile 1a ve 4 boş kalır. Ayrıntı B1’de.
+    </div>
+  </div>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>03</b> / 06</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Bekleyen uçlar · 04</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Uygulamanın beklediği uçlar</h2>
+    <p class="sub">A1 ve A2 bu testten. Alttakiler ekranı yazılmış, bayrağı kapalı işler. Sözleşme <span class="mono">docs/15</span>. Uç gelince alan adları Swagger’la karşılaştırılır, bayrak açılır.</p>
+
+    <div class="group">
+      <div class="glabel"><b>Uç yok, ekran hazır</b><span>İstemci bu şekle göre duruyor</span></div>
+      <div class="rows">
+        <div class="row">
+          <div class="ep">A1<br>courier-profile</div>
+          <div class="what">Bağlı acente listesi. Profil kartı bu alana bağlı.</div>
+          <div class="flag"><b>Alan yok</b>yeni</div>
+        </div>
+        <div class="row">
+          <div class="ep">POST agency/<br>couriers/invitations</div>
+          <div class="what">Uygulamadan kurye daveti. Aktif atama ile bağlanır.</div>
+          <div class="flag"><b>BF_COURIER_CREATE</b>hazır</div>
+        </div>
+        <div class="row">
+          <div class="ep">POST …/cards<br>renew + revoke</div>
+          <div class="what">Kart yenileme (<code>renew: true</code>) ve iptal. <code>reason</code>: LOST, DAMAGED, LEFT, OTHER.</div>
+          <div class="flag"><b>BF_CARD_RENEW</b>hazır</div>
+        </div>
+        <div class="row">
+          <div class="ep">GET/POST<br>branch/end-of-day</div>
+          <div class="what">Gün sonu durumu ve kapatma. Engel varsa <code>409 EOD_BLOCKED</code>.</div>
+          <div class="flag"><b>BF_EOD_CLOSE</b>hazır</div>
+        </div>
+        <div class="row">
+          <div class="ep">GET/POST<br>distribution-plans</div>
+          <div class="what">Dağıtım planlama talebi. Yetki <code>operate</code>.</div>
+          <div class="flag"><b>BF_DISTRIBUTION_PLANNING</b>hazır</div>
+        </div>
+        <div class="row">
+          <div class="ep">POST branch/<br>shipments/product-match</div>
+          <div class="what">Seçili gönderilere ürün barkodu bağlama.</div>
+          <div class="flag"><b>BF_PRODUCT_MATCH</b>hazır</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="glabel"><b>Uç duruyor, içerik boş</b><span>Yeni yol açmaya gerek yok</span></div>
+      <div class="rows">
+        <div class="row">
+          <div class="ep">GET branch/<br>invoices</div>
+          <div class="what">Fatura ve hakediş. Bugün <code>schemaReady: false</code>, liste hep boş.</div>
+          <div class="flag"><b>BF_INVOICES</b><span class="chip empty">Şema boş</span></div>
+        </div>
+        <div class="row">
+          <div class="ep">GET branch/<br>compliance</div>
+          <div class="what">Sözleşme ve iş ortağı evrakı. Kalemler <code>NOT_AVAILABLE</code>.</div>
+          <div class="flag"><b>BF_PARTNER_DOCUMENTS</b><span class="chip empty">Şema boş</span></div>
+        </div>
+        <div class="row">
+          <div class="ep">agency.supportPhone</div>
+          <div class="what">Oturum yanıtında E.164 destek hattı. Boşsa ekran beklemede kalır.</div>
+          <div class="flag"><b>Alan</b><span class="chip empty">Doldurulacak</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="glabel"><b>Canlıda var, mobilde kapalı</b><span>Backend işi değil · şema bakılıp açılacak</span></div>
+      <div class="rows">
+        <div class="row">
+          <div class="ep">GET branch/<br>stock-summary</div>
+          <div class="what">Depo, kuryede, yolda, iade bekleyen adetler.</div>
+          <div class="flag"><b>BF_STOCK_COUNTERS</b><span class="chip live">Canlı</span></div>
+        </div>
+        <div class="row">
+          <div class="ep">GET branch/<br>dispatch?date=</div>
+          <div class="what">Gönderi listesinde gün seçimi. Boşsa bugün.</div>
+          <div class="flag"><b>BF_SHIPMENT_DATE</b><span class="chip live">Canlı</span></div>
+        </div>
+        <div class="row">
+          <div class="ep">GET branch/<br>performance</div>
+          <div class="what"><code>range=custom&amp;from&amp;to</code>. En fazla 92 gün.</div>
+          <div class="flag"><b>BF_CUSTOM_RANGE</b><span class="chip live">Canlı</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note">
+      <strong>Sonra.</strong> Gönderiye bağlı olmayan merkez transferi (ekipman, evrak, kart) için öneri: <code>transfers/outgoing</code> gövdesine <code>items: [{kind: EQUIPMENT|DOCUMENT|CARD, description, quantity}]</code>. Bayrak <code>BF_FREE_TRANSFER</code> duruyor. Ekran, uç kesinleşince yazılacak.
+    </div>
+  </div>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>04</b> / 06</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Veri · 05</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Uç değil, atama kaydı</h2>
+    <p class="sub">1a ve 4 aynı soru. <code>GET agency/couriers</code> yalnız aktif kurye-acente atamasını döndürüyor. Uygulama bu listeyi olduğu gibi basıyor.</p>
+
+    <div class="qs">
+      <div class="q">
+        <div class="num">1</div>
+        <p><strong>Panelde kurye oluşturulunca atama kendiliğinden yazılıyor mu?</strong> Yoksa ayrı bir “acenteye bağla” adımı mı var?</p>
+      </div>
+      <div class="q">
+        <div class="num">2</div>
+        <p><strong>Hangi <code>statusCode</code> listeye düşüyor?</strong> Onay bekleyen atama görünmüyor mu?</p>
+      </div>
+      <div class="q">
+        <div class="num">3</div>
+        <p><strong>Acente kullanıcısı, kuryenin bağlandığı birimle aynı birimde mi?</strong> Başka birimdeki atama bu oturumda gelmez.</p>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="card mini">
+        <h3>Cihazda hızlı ayrım</h3>
+        <ul>
+          <li>Test acentesiyle gir, Kuryeler sekmesini aç.</li>
+          <li>Liste boşsa atama yok.</li>
+          <li>Hata şeridi varsa yetki ya da birim sorunu.</li>
+        </ul>
+      </div>
+      <div class="card mini">
+        <h3>Uç gelince mobil</h3>
+        <ul>
+          <li>A2: yalnız <code>BF_COURIER_CREATE</code> açılır.</li>
+          <li>A1: profil kartı eklenir.</li>
+          <li>Diğer hazır bayraklar, alan adı Swagger’la aynıysa kod değişmeden açılır.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="note">
+      <strong>Kontrol edilecek kayıt.</strong> Panelden açılan test kuryesinin, test acentesine aktif ataması var mı? Atama yoksa ekran doğru çalışıyor ve liste boş kalıyor.
+    </div>
+
+    <div class="card" style="margin-top:3.2mm">
+      <div class="n">Sözleşme notu</div>
+      <p>A3–A6 ve şema boş uçların gövde örnekleri <strong>docs/15-onerilen-sube-uclari</strong> içinde. Bu sayfa istek listesidir. Alan adı canlı Swagger’da farklı gelirse mobil yalnız model katmanını düzeltir, ekranlar aynı kalır.</p>
+    </div>
+  </div>
+  <footer class="foot"><span>Dijigoo · İç kullanım</span><span><b>05</b> / 06</span></footer>
+</section>
+
+<section class="sheet page">
+  <header class="head">
+    <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" />
+    <div class="meta">Öncelik ve kontrol · 06</div>
+  </header>
+  <div class="flow"></div>
+  <div class="body">
+    <h2>Öncelik sırası</h2>
+    <p class="sub">İlk ikisi saha testini doğrudan engelliyor. Her iş bitince aşağıdaki ekrandan birlikte kontrol edilir.</p>
+
+    <div class="qs">
+      <div class="q">
+        <div class="num">1</div>
+        <p><strong>B1 · Atama kaydı.</strong> Test kuryesinin test acentesine aktif ataması. Madde 1a ve 4 bununla kapanır.</p>
+      </div>
+      <div class="q">
+        <div class="num">2</div>
+        <p><strong>A2 · Kurye daveti.</strong> <code>POST agency/couriers/invitations</code>, aktif atamayla birlikte. Madde 2.</p>
+      </div>
+      <div class="q">
+        <div class="num">3</div>
+        <p><strong>A1 · Bağlı acente.</strong> <code>courier-profile</code> yanıtına <code>agencies</code>. Madde 1b.</p>
+      </div>
+      <div class="q">
+        <div class="num">4</div>
+        <p><strong>DOA yetkisi.</strong> Test kurye hesaplarında <code>courier-doa/config</code> 200 dönmeli. Madde 5.</p>
+      </div>
+    </div>
+
+    <h2 style="margin-top:6mm">DOA · madde 5</h2>
+    <p class="sub">DOA Saha uygulamada var ve canlı servise bağlı. Kurye menüsünde duruyor, acente girişinde yok.</p>
+    <div class="cards">
+      <div class="card">
+        <div class="n">Yetki</div>
+        <p>Girişten sonra <code>GET courier-doa/config</code> çağrılır. <strong>200</strong> menüyü açar, <strong><code>403 DOA_NOT_ENABLED</code></strong> gizler. Test kurye hesaplarında yetkinin açılmasını rica ediyoruz.</p>
+      </div>
+      <div class="card">
+        <div class="n">Acente tarafı</div>
+        <p>Acente ekranında DOA henüz yok. Acentenin yapacağı işler Muhammed Bey ile netleşince gereken <strong>acente uçları ayrıca iletilecek</strong>.</p>
+      </div>
+    </div>
+
+    <div class="group" style="margin-top:6mm">
+      <div class="glabel"><b>Ekranda kontrol</b><span>Uygulamada nereden bakılır</span></div>
+      <div class="rows">
+        <div class="row">
+          <div class="ep">B1 · A1</div>
+          <div class="what"><strong>İş Ortağı</strong> girişi &gt; <strong>Kuryeler</strong>. Atama doğruysa kurye listelenir. Kuryeye dokununca plaka, araç ve cihaz (<code>agency/couriers/{id}</code>).</div>
+          <div class="flag"><b>Acente</b>liste</div>
+        </div>
+        <div class="row">
+          <div class="ep">A2</div>
+          <div class="what"><strong>İş Ortağı</strong> &gt; <strong>Kuryeler</strong> &gt; <strong>Kurye Ekle</strong>. Bugün “hazırlanıyor” gösterir, uç gelince form açılır.</div>
+          <div class="flag"><b>Acente</b>form</div>
+        </div>
+        <div class="row">
+          <div class="ep">A1</div>
+          <div class="what"><strong>Kurye</strong> girişi &gt; <strong>Profil</strong> ve ana sayfa. Alan gelince “Bağlı olduğum iş ortağı” kartı.</div>
+          <div class="flag"><b>Kurye</b>profil</div>
+        </div>
+        <div class="row">
+          <div class="ep">Zimmet</div>
+          <div class="what">Acente bir gönderiyi kuryeye zimmetler. <strong>Kurye</strong> &gt; ana sayfa “Okutman gereken n gönderi var” ya da <strong>Zimmet &gt; Kurye</strong>. Satırda <code>shipmentNumber</code>, <code>recipientName</code>, <code>unitName</code>, <code>transferNumber</code> görünür; bu alanların dolu gelmesi gerekir.</div>
+          <div class="flag"><b>Kurye</b><span class="chip ok">Mobil hazır</span></div>
+        </div>
+        <div class="row">
+          <div class="ep">DOA</div>
+          <div class="what"><strong>Kurye</strong> girişi &gt; <strong>Menü</strong> &gt; <strong>DOA Saha</strong>. Yetki açıksa satır görünür. Kayıtlar canlıya düşer, silinemez.</div>
+          <div class="flag"><b>Kurye</b>menü</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer class="foot"><span>Dijigoo · 7 Aralık 2026 · branch 1.7.0 · courier 1.11.0</span><span><b>06</b> / 06</span></footer>
+</section>
+
+</body>
+</html>

@@ -30,11 +30,12 @@ abstract final class BranchFeatures {
   /// GET branch/notifications: kategori, okunmamış toplamı.
   static const notificationCategories = true;
 
-  // ---- Yok / taslak (boş durum) ----
-  /// Kurye cihaz modeli, izinler: şube ucu yok.
-  static const courierDevice = bool.fromEnvironment('BF_COURIER_DEVICE');
+  /// GET agency/couriers/{courierId}: plaka, araç, son cihaz ve izinler
+  /// (branch.yaml 1.7.0, 07.12.2026).
+  static const courierDevice = true;
 
-  /// Plaka, kurye detay ucu, yeni kurye/davet: yok.
+  // ---- Yok / taslak (boş durum) ----
+  /// Yeni kurye / davet (`POST agency/couriers/invitations`): yok.
   static const courierCreate = bool.fromEnvironment('BF_COURIER_CREATE');
 
   /// Kart yenile / iptal: yok (aynı gün aynı token).

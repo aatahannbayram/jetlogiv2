@@ -438,6 +438,8 @@ class CustodyItemDto {
     this.taskId,
     this.warehouseId,
     this.transferItemId,
+    this.transferNumber,
+    this.sourceName,
   });
 
   final String id;
@@ -456,6 +458,16 @@ class CustodyItemDto {
   /// (`itemId`); uyuşmazlık bildiriminde `transferItemId`. Eldeki
   /// gönderilerde yoktur.
   final String? transferItemId;
+
+  /// Devir numarası (`transferNumber`); kabul bekleyen kalemde dolu.
+  final String? transferNumber;
+
+  /// Zimmeti gönderen birim ya da kurye (`unitName` / `fromCourierName`).
+  final String? sourceName;
+
+  /// İş ortağı ya da depo bu kalemi kuryeye zimmetledi; kurye okutarak
+  /// kabul edene kadar bekler.
+  bool get awaitsAccept => transferItemId != null;
 
   factory CustodyItemDto.fromJson(Map<String, dynamic> json) => CustodyItemDto(
     id: json['id'] as String? ?? '',

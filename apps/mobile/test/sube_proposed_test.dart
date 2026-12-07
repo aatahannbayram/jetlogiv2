@@ -255,12 +255,28 @@ void main() {
       await b.loadEndOfDay();
       await b.loadStockSummary();
       await b.loadDistributionPlans();
-      await b.loadCourierProfile('c-1');
       await b.loadPerformance('7d', from: DateTime(2026), to: DateTime(2026));
       await b.setBoardDay(DateTime(2026, 1, 1));
       expect(_requests, isEmpty);
       expect(b.endOfDay, isNull);
       expect(b.stockSummary, isNull);
+    });
+
+    test('kurye detayı canlı uçtan plaka ve cihazla gelir', () async {
+      final b = _workspace(
+        api: _api(
+          (o) => {
+            'courierId': 'c-1',
+            'plate': '06 ABC 123',
+            'vehicleType': 'MOTORCYCLE',
+            'device': {'model': 'SM-A546E', 'appVersion': '1.1.5+2010'},
+          },
+        ),
+      );
+      await b.loadCourierProfile('c-1');
+      expect(_requests.single.path, '/agency/couriers/c-1');
+      expect(b.courierProfiles['c-1']!.plate, '06 ABC 123');
+      expect(b.courierProfiles['c-1']!.device!.model, 'SM-A546E');
     });
 
     test('fatura listesi schemaReady false iken boş kalır', () async {
