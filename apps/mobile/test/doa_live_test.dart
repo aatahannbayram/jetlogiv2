@@ -15,6 +15,15 @@ class _Server {
   int dataVersion = 1;
   List<Map<String, dynamic>> validationErrors = [];
 
+  /// Varsa her ziyaret POST'u bu hatayla döner.
+  Map<String, dynamic>? visitError;
+
+  /// İlk n ziyaret POST'u 503 döner, sonra 201.
+  int visitFailRemaining = 0;
+
+  /// `POST /applications/lookup` gövdesi. Boşsa açık kayıt yok.
+  Map<String, dynamic>? lookupData;
+
   Dio dio() {
     final dio = Dio(BaseOptions(baseUrl: 'https://x.test/api/public/v1'));
     dio.interceptors.add(
@@ -75,7 +84,26 @@ class _Server {
 
   (int, Object?) _route(RequestOptions o) {
     final p = o.path;
+    if (p.endsWith('/applications/lookup') && o.method == 'POST') {
+      return (
+        200,
+        {'success': true, 'data': lookupData ?? <String, dynamic>{}},
+      );
+    }
     if (p.endsWith('/courier-doa/visits') && o.method == 'POST') {
+      if (visitError != null) {
+        return (409, {'success': false, 'error': visitError});
+      }
+      if (visitFailRemaining > 0) {
+        visitFailRemaining--;
+        return (
+          503,
+          {
+            'success': false,
+            'error': {'code': 'UPSTREAM', 'message': 'Sunucu yanıt vermedi.'},
+          },
+        );
+      }
       return (
         201,
         {
@@ -314,7 +342,14 @@ void main() {
     expect(res.draft.dataVersion, 2);
     expect(res.warnings, ['DOA_TAX_TITLE_MISMATCH']);
     final visit = server.last('POST', '/courier-doa/visits');
-    expect(visit.headers['Idempotency-Key'], 'doa-visit-local-1');
+    final visitKey = visit.headers['Idempotency-Key'];
+    final appKey = server
+        .last('POST', '/courier-doa/applications')
+        .headers['Idempotency-Key'];
+    expect(visitKey, isNotEmpty);
+    expect(appKey, isNot(visitKey));
+    expect(res.draft.visitKey, visitKey);
+    expect(res.draft.appKey, appKey);
     final body = visit.data as Map;
     expect(body['outcomeCode'], 'APPLICATION');
     expect((body['location'] as Map)['businessTypeCode'], 'KIOSK');
@@ -323,6 +358,159 @@ void main() {
     expect((patch['company'] as Map)['isSoleProprietor'], isTrue);
     expect((patch['company'] as Map)['taxNumber'], '9876543210');
     expect((patch['location'] as Map)['pointTypeCode'], 'HEAD_OFFICE');
+  });
+
+  test('sunucu mesajı ve alan kodu ayrışır', () {
+    final e = DoaApiException.from(
+      DioException(
+        requestOptions: RequestOptions(path: '/'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/'),
+          statusCode: 422,
+          data: {
+            'error': {
+              'code': 'DOA_FIELD_INVALID',
+              'message': 'Tabela çok uzun.',
+              'fieldCode': 'signName',
+            },
+          },
+        ),
+      ),
+    );
+    expect(e.message, 'Tabela çok uzun.');
+    expect(e.fieldCode, 'signName');
+    expect(
+      DoaApiException('DOA_OPEN_APPLICATION_EXISTS', isMine: false).message,
+      'Vergi numarasını ve merkez/şube seçimini kontrol et.',
+    );
+  });
+
+  test('aynı gövde 503 sonrası aynı ziyaret anahtarını kullanır', () async {
+    final server = _Server()..visitFailRemaining = 1;
+    final live = DoaLive(DoaApi(server.dio()));
+    DoaDraft draft = _filled();
+    try {
+      await live.save(draft, 1);
+      fail('ilk deneme 503 dönmeli');
+    } on DoaStepException catch (e) {
+      expect(e.error.retryable, isTrue);
+      draft = e.draft;
+    }
+    final res = await live.save(draft, 1);
+    expect(res.draft.remoteId, 'app-1');
+    final keys = [
+      for (final c in server.calls)
+        if (c.method == 'POST' && c.path.endsWith('/visits'))
+          c.headers['Idempotency-Key'],
+    ];
+    expect(keys, [draft.visitKey, draft.visitKey]);
+    expect(res.draft.appKey, isNot(res.draft.visitKey));
+  });
+
+  test('gövde değişince ziyaret anahtarı değişir', () async {
+    final server = _Server()..visitFailRemaining = 1;
+    final live = DoaLive(DoaApi(server.dio()));
+    DoaDraft draft = _filled();
+    try {
+      await live.save(draft, 1);
+    } on DoaStepException catch (e) {
+      draft = e.draft;
+    }
+    final first = draft.visitKey;
+    server.visitFailRemaining = 1;
+    try {
+      await live.save(draft.copyWith(signName: 'Başka Büfe'), 1);
+    } on DoaStepException catch (e) {
+      draft = e.draft;
+    }
+    expect(draft.visitKey, isNot(first));
+  });
+
+  test('açık başvuru yeniden gönderilmez', () async {
+    final server = _Server()
+      ..visitError = {
+        'code': 'DOA_OPEN_APPLICATION_EXISTS',
+        'message': 'Bu vergi numarasında açık başvuru var.',
+        'isMine': false,
+        'applicationId': 'app-9',
+      };
+    final live = DoaLive(DoaApi(server.dio()));
+    await expectLater(
+      live.save(_filled(), 1),
+      throwsA(
+        isA<DoaStepException>()
+            .having((e) => e.error.isMine, 'isMine', isFalse)
+            .having(
+              (e) => e.error.message,
+              'mesaj',
+              'Bu vergi numarasında açık başvuru var.',
+            ),
+      ),
+    );
+    expect(server.calls.where((c) => c.path.endsWith('/visits')).length, 1);
+  });
+
+  test(
+    'isMine ise mevcut başvuru kimliği döner ve ikinci POST olmaz',
+    () async {
+      final server = _Server()
+        ..visitError = {
+          'code': 'IDEMPOTENCY_KEY_REUSED',
+          'message': 'Aynı anahtar farklı gövde.',
+          'previousErrorCode': 'DOA_OPEN_APPLICATION_EXISTS',
+          'previousErrorMessage': 'Bu VKN ile açık başvurun var.',
+          'isMine': true,
+          'applicationId': 'app-9',
+        };
+      final ctrl = DoaController(
+        repository: DoaRepository(store: DoaStore(memoryOnly: true)),
+        live: DoaLive(DoaApi(server.dio())),
+      );
+      await ctrl.refresh();
+      ctrl.startVisit();
+      final ok = await ctrl.saveStep(1);
+      expect(ok, isFalse);
+      expect(ctrl.openApplicationId, 'app-9');
+      expect(ctrl.lastError, isNull);
+      expect(
+        server.calls
+            .where((c) => c.method == 'POST' && c.path.endsWith('/visits'))
+            .length,
+        1,
+      );
+      expect(ctrl.fieldErrorCode, isNull);
+      ctrl.dispose();
+    },
+  );
+
+  test('lookup 10 haneli VKN’de bir kez gider', () async {
+    final server = _Server()
+      ..lookupData = {
+        'applicationId': 'app-9',
+        'isMine': false,
+        'message': 'Bu numarada açık başvuru var.',
+      };
+    final ctrl = DoaController(
+      repository: DoaRepository(store: DoaStore(memoryOnly: true)),
+      live: DoaLive(DoaApi(server.dio())),
+    );
+    await ctrl.refresh();
+    ctrl.startVisit();
+    int lookups() => server.calls
+        .where((c) => c.method == 'POST' && c.path.endsWith('/lookup'))
+        .length;
+    ctrl.edit(ctrl.draft!.copyWith(taxId: '1111111111'));
+    await ctrl.pendingLookup;
+    expect(lookups(), 1);
+    expect(ctrl.fieldErrorCode, 'taxNumber');
+    expect(ctrl.fieldErrorText, 'Bu numarada açık başvuru var.');
+    ctrl.edit(ctrl.draft!.copyWith(signName: 'Başka'));
+    await ctrl.pendingLookup;
+    expect(lookups(), 1);
+    ctrl.edit(ctrl.draft!.copyWith(taxId: '2222222222'));
+    await ctrl.pendingLookup;
+    expect(lookups(), 2);
+    ctrl.dispose();
   });
 
   test('adres ve yetkili adımları sözleşmedeki alanları gönderir', () {

@@ -98,7 +98,25 @@ Map<String, Object?> _draftToJson(DoaDraft d) => {
   'email': d.email,
   'files': {for (final e in d.files.entries) e.key.name: e.value.path},
   'extras': [for (final e in d.extras) e.path],
+  'visitKey': d.visitKey,
+  'visitFingerprint': d.visitFingerprint,
+  'visitedAtIso': d.visitedAtIso,
+  'appKey': d.appKey,
+  'submitKey': d.submitKey,
+  'submitFingerprint': d.submitFingerprint,
+  'evidenceKeys': d.evidenceKeys,
+  'evidenceFingerprints': d.evidenceFingerprints,
+  'evidenceCapturedAt': d.evidenceCapturedAt,
 };
+
+Map<String, String> _stringMap(Object? raw) {
+  if (raw is! Map) return const {};
+  return {
+    for (final e in raw.entries)
+      if (e.key is String && e.value is String)
+        e.key as String: e.value as String,
+  };
+}
 
 DoaDraft _draftFromJson(Map<String, Object?> json) {
   final files = <DoaSlot, DoaAsset>{};
@@ -157,5 +175,14 @@ DoaDraft _draftFromJson(Map<String, Object?> json) {
     email: json['email'] as String? ?? '',
     files: files,
     extras: extras,
+    visitKey: json['visitKey'] as String?,
+    visitFingerprint: json['visitFingerprint'] as String?,
+    visitedAtIso: json['visitedAtIso'] as String?,
+    appKey: json['appKey'] as String?,
+    submitKey: json['submitKey'] as String?,
+    submitFingerprint: json['submitFingerprint'] as String?,
+    evidenceKeys: _stringMap(json['evidenceKeys']),
+    evidenceFingerprints: _stringMap(json['evidenceFingerprints']),
+    evidenceCapturedAt: _stringMap(json['evidenceCapturedAt']),
   );
 }

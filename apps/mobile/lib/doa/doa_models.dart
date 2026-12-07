@@ -157,9 +157,21 @@ class DoaDraft {
     this.remoteId,
     this.shipmentId,
     this.dataVersion,
+    this.visitKey,
+    this.visitFingerprint,
+    this.visitedAtIso,
+    this.appKey,
+    this.submitKey,
+    this.submitFingerprint,
+    Map<String, String>? evidenceKeys,
+    Map<String, String>? evidenceFingerprints,
+    Map<String, String>? evidenceCapturedAt,
   }) : clientId = clientId ?? Vault.newUuid(),
        files = files ?? {},
-       extras = extras ?? [];
+       extras = extras ?? [],
+       evidenceKeys = evidenceKeys ?? const {},
+       evidenceFingerprints = evidenceFingerprints ?? const {},
+       evidenceCapturedAt = evidenceCapturedAt ?? const {};
 
   final String clientId;
   final DoaFirmType? firmType;
@@ -204,6 +216,98 @@ class DoaDraft {
 
   /// Canlı: son okunan `dataVersion` (PATCH ve submit'te gider).
   final int? dataVersion;
+
+  /// Ziyaret isteğinin anahtarı. Yalnız aynı gövdenin ağ/5xx denemesinde durur.
+  final String? visitKey;
+  final String? visitFingerprint;
+
+  /// Anahtarla birlikte giden ziyaret saati. Yeniden denemede değişmez.
+  final String? visitedAtIso;
+
+  /// Başvuru isteğinin anahtarı. Ziyaret anahtarından ayrıdır.
+  final String? appKey;
+  final String? submitKey;
+  final String? submitFingerprint;
+
+  /// Kanıt yolu → anahtar, gövde izi ve dondurulmuş çekim zamanı.
+  final Map<String, String> evidenceKeys;
+  final Map<String, String> evidenceFingerprints;
+  final Map<String, String> evidenceCapturedAt;
+
+  static String visitFingerprintOf(DoaDraft d) {
+    final point = switch (d.siteKind) {
+      DoaSiteKind.branch => 'BRANCH',
+      DoaSiteKind.headquarters => 'HEAD_OFFICE',
+      null => '',
+    };
+    final branch = d.siteKind == DoaSiteKind.branch ? d.branchName.trim() : '';
+    return [
+      d.signName.trim(),
+      d.businessTypeCode ?? '',
+      d.taxId.replaceAll(RegExp(r'\D'), ''),
+      point,
+      branch,
+      d.lat?.toString() ?? '',
+      d.lng?.toString() ?? '',
+    ].join('\u001f');
+  }
+
+  /// Gövde değiştiyse yeni ziyaret anahtarı. Aynı gövde aynı anahtarı korur.
+  DoaDraft keyedForVisit() {
+    final fp = visitFingerprintOf(this);
+    if (visitKey != null && visitFingerprint == fp && visitedAtIso != null) {
+      return this;
+    }
+    return copyWith(
+      visitKey: Vault.newUuid(),
+      visitFingerprint: fp,
+      visitedAtIso: DateTime.now().toUtc().toIso8601String(),
+      clearAppKey: true,
+    );
+  }
+
+  DoaDraft keyedForApplication() {
+    if (appKey != null && appKey!.isNotEmpty) return this;
+    return copyWith(appKey: Vault.newUuid());
+  }
+
+  DoaDraft keyedForSubmit(String applicationId, int dataVersion) {
+    final fp = '$applicationId:$dataVersion';
+    if (submitKey != null && submitFingerprint == fp) return this;
+    return copyWith(submitKey: Vault.newUuid(), submitFingerprint: fp);
+  }
+
+  DoaDraft keyedForEvidence({
+    required String path,
+    required String requirementCode,
+    double? lat,
+    double? lng,
+  }) {
+    final fp = '$requirementCode|$path|${lat ?? ''}|${lng ?? ''}';
+    if (evidenceKeys[path] != null &&
+        evidenceFingerprints[path] == fp &&
+        evidenceCapturedAt[path] != null) {
+      return this;
+    }
+    return copyWith(
+      evidenceKeys: {...evidenceKeys, path: Vault.newUuid()},
+      evidenceFingerprints: {...evidenceFingerprints, path: fp},
+      evidenceCapturedAt: {
+        ...evidenceCapturedAt,
+        path: DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  DoaDraft withoutEvidenceKey(String path) {
+    return copyWith(
+      evidenceKeys: Map<String, String>.of(evidenceKeys)..remove(path),
+      evidenceFingerprints: Map<String, String>.of(evidenceFingerprints)
+        ..remove(path),
+      evidenceCapturedAt: Map<String, String>.of(evidenceCapturedAt)
+        ..remove(path),
+    );
+  }
 
   static const signLimit = 100;
   static const legalLimit = 250;
@@ -252,9 +356,22 @@ class DoaDraft {
     String? remoteId,
     String? shipmentId,
     int? dataVersion,
+    bool newClientId = false,
+    String? visitKey,
+    bool clearVisitKey = false,
+    String? visitFingerprint,
+    String? visitedAtIso,
+    String? appKey,
+    bool clearAppKey = false,
+    String? submitKey,
+    String? submitFingerprint,
+    bool clearSubmitKey = false,
+    Map<String, String>? evidenceKeys,
+    Map<String, String>? evidenceFingerprints,
+    Map<String, String>? evidenceCapturedAt,
   }) {
     return DoaDraft(
-      clientId: clientId,
+      clientId: newClientId ? null : clientId,
       firmType: clearFirm ? null : firmType ?? this.firmType,
       businessType: businessType ?? this.businessType,
       businessTypeCode: businessTypeCode ?? this.businessTypeCode,
@@ -286,9 +403,30 @@ class DoaDraft {
       neighborhoodId: clearDistrict || clearNeighborhood
           ? null
           : neighborhoodId ?? this.neighborhoodId,
-      remoteId: remoteId ?? this.remoteId,
-      shipmentId: shipmentId ?? this.shipmentId,
-      dataVersion: dataVersion ?? this.dataVersion,
+      remoteId: newClientId ? null : remoteId ?? this.remoteId,
+      shipmentId: newClientId ? null : shipmentId ?? this.shipmentId,
+      dataVersion: newClientId ? null : dataVersion ?? this.dataVersion,
+      visitKey: newClientId || clearVisitKey ? null : visitKey ?? this.visitKey,
+      visitFingerprint: newClientId || clearVisitKey
+          ? null
+          : visitFingerprint ?? this.visitFingerprint,
+      visitedAtIso: newClientId || clearVisitKey
+          ? null
+          : visitedAtIso ?? this.visitedAtIso,
+      appKey: newClientId || clearAppKey ? null : appKey ?? this.appKey,
+      submitKey: newClientId || clearSubmitKey
+          ? null
+          : submitKey ?? this.submitKey,
+      submitFingerprint: newClientId || clearSubmitKey
+          ? null
+          : submitFingerprint ?? this.submitFingerprint,
+      evidenceKeys: newClientId ? const {} : evidenceKeys ?? this.evidenceKeys,
+      evidenceFingerprints: newClientId
+          ? const {}
+          : evidenceFingerprints ?? this.evidenceFingerprints,
+      evidenceCapturedAt: newClientId
+          ? const {}
+          : evidenceCapturedAt ?? this.evidenceCapturedAt,
     );
   }
 
@@ -361,6 +499,32 @@ class DoaDraft {
     (title: 'EK-B', ok: ekbOk, step: 6),
   ];
 }
+
+const doaServerFields = {
+  'taxNumber',
+  'legalTitle',
+  'signName',
+  'businessTypeCode',
+  'pointTypeCode',
+  'branchName',
+  'cityId',
+  'districtId',
+  'neighborhoodId',
+  'neighborhoodText',
+  'addressLine',
+  'latitude',
+  'longitude',
+  'firstName',
+  'lastName',
+  'phone',
+  'email',
+  'workPhone',
+};
+
+String doaFieldLeaf(String code) => code.split('.').last;
+
+bool doaFieldIsInput(String code) =>
+    doaServerFields.contains(doaFieldLeaf(code));
 
 class DoaApplication {
   const DoaApplication({

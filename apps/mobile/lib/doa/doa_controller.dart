@@ -47,6 +47,16 @@ class DoaController extends ChangeNotifier {
   /// Son hata, kuryenin anlayacağı dille. Ekran gösterince [takeError].
   String? lastError;
 
+  /// Sunucu `fieldCode` ile gelen uyarı. Ekran bunu alanın altında basar.
+  String? fieldErrorCode;
+  String? fieldErrorText;
+
+  /// `isMine` açık başvuru. Sihirbaz bu kimlikle takip ekranına gider.
+  String? openApplicationId;
+
+  String _lookupStamp = '';
+  int _lookupGen = 0;
+
   /// Sunucunun uyarıları (kayıt başarılı): ör. unvan vergi levhasıyla uyuşmuyor.
   List<String> warnings = const [];
 
@@ -109,6 +119,12 @@ class DoaController extends ChangeNotifier {
     return e;
   }
 
+  String? takeOpenApplication() {
+    final id = openApplicationId;
+    openApplicationId = null;
+    return id;
+  }
+
   Future<void> refresh() async {
     await _repo.load();
     final l = live;
@@ -153,6 +169,10 @@ class DoaController extends ChangeNotifier {
     notice = null;
     missingFields = const [];
     warnings = const [];
+    fieldErrorCode = null;
+    fieldErrorText = null;
+    openApplicationId = null;
+    _lookupStamp = '';
     notifyListeners();
   }
 
@@ -192,9 +212,16 @@ class DoaController extends ChangeNotifier {
 
   void edit(DoaDraft next) {
     final before = draft;
+    if (fieldErrorCode != null &&
+        before != null &&
+        _clearsField(fieldErrorCode!, before, next)) {
+      fieldErrorCode = null;
+      fieldErrorText = null;
+    }
     draft = next;
     notifyListeners();
     _uploadNew(before, next);
+    _scheduleLookup(next);
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 300), () {
       unawaited(_repo.store.save(next));
@@ -227,28 +254,45 @@ class DoaController extends ChangeNotifier {
     ({DoaSlot slot, String path}) item,
     DoaDraft d,
   ) async {
+    final code = doaEvidenceCodes[item.slot]!;
+    final prepared = (draft ?? d).keyedForEvidence(
+      path: item.path,
+      requirementCode: code,
+      lat: d.lat,
+      lng: d.lng,
+    );
+    draft = prepared;
+    unawaited(_repo.store.save(prepared));
+    final captured = prepared.evidenceCapturedAt[item.path];
     _uploading++;
     notifyListeners();
     try {
       await l.upload(
         shipmentId: shipment,
-        requirementCode: doaEvidenceCodes[item.slot]!,
+        requirementCode: code,
         path: item.path,
         lat: d.lat,
         lng: d.lng,
+        idempotencyKey: prepared.evidenceKeys[item.path],
+        capturedAt: captured == null ? null : DateTime.tryParse(captured),
       );
       _failedUploads.removeWhere((f) => f.path == item.path);
+      final now = draft ?? prepared;
+      draft = now.withoutEvidenceKey(item.path);
+      unawaited(_repo.store.save(draft!));
       return true;
     } on DoaApiException catch (e) {
       if (!_failedUploads.any((f) => f.path == item.path)) {
         _failedUploads.add(item);
       }
-      lastError = 'Fotoğraf yüklenemedi: ${e.message}';
+      draft = _mergeIdempotency(draft ?? prepared, prepared);
+      _present(e, prefix: 'Fotoğraf yüklenemedi: ');
       return false;
     } catch (_) {
       if (!_failedUploads.any((f) => f.path == item.path)) {
         _failedUploads.add(item);
       }
+      draft = _mergeIdempotency(draft ?? prepared, prepared);
       lastError = 'Fotoğraf yüklenemedi. Devam Et ile tekrar denenecek.';
       return false;
     } finally {
@@ -275,6 +319,8 @@ class DoaController extends ChangeNotifier {
           dataVersion: res.draft.dataVersion,
         );
         warnings = res.warnings;
+        fieldErrorCode = null;
+        fieldErrorText = null;
         unawaited(_repo.store.save(draft!));
       } else if (step >= 4 && step <= 6 && _failedUploads.isNotEmpty) {
         final shipment = current.shipmentId;
@@ -286,13 +332,12 @@ class DoaController extends ChangeNotifier {
         if (_failedUploads.isNotEmpty) return false;
       }
       return true;
+    } on DoaStepException catch (e) {
+      _keepAttempt(current, e.draft);
+      _present(e.error);
+      return false;
     } on DoaApiException catch (e) {
-      if (e.code == 'DOA_OPEN_APPLICATION_EXISTS' && e.applicationId != null) {
-        lastError =
-            'Bu işletmede senin açık başvurun var. Başvurularım’dan devam et.';
-      } else {
-        lastError = e.message;
-      }
+      _present(e);
       return false;
     } catch (_) {
       lastError = 'Kaydedilemedi. Bağlantını kontrol et.';
@@ -355,11 +400,22 @@ class DoaController extends ChangeNotifier {
       draft = null;
       notice = null;
       return app;
+    } on DoaStepException catch (e) {
+      _keepAttempt(current, e.draft);
+      missingFields = e.error.validationErrors;
+      _present(e.error);
+      return null;
     } on DoaApiException catch (e) {
       missingFields = e.validationErrors;
-      lastError = e.validationErrors.isEmpty
-          ? e.message
-          : 'Eksik: ${e.validationErrors.map(doaFieldLabel).join(', ')}';
+      if (e.validationErrors.isNotEmpty &&
+          (e.serverMessage == null || e.serverMessage!.trim().isEmpty)) {
+        lastError =
+            'Eksik: ${e.validationErrors.map(doaFieldLabel).join(', ')}';
+        fieldErrorCode = null;
+        fieldErrorText = null;
+      } else {
+        _present(e);
+      }
       return null;
     } catch (_) {
       lastError = 'Gönderilemedi. Bağlantını kontrol et.';
@@ -392,7 +448,7 @@ class DoaController extends ChangeNotifier {
       _remote = [for (final a in _remote) a.id == id ? fresh : a];
       return fresh;
     } on DoaApiException catch (e) {
-      lastError = e.message;
+      _present(e);
       return null;
     } catch (_) {
       lastError = 'Yüklenemedi. Bağlantını kontrol et.';
@@ -401,6 +457,141 @@ class DoaController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  DoaDraft _mergeIdempotency(DoaDraft latest, DoaDraft attempt) {
+    return latest.copyWith(
+      visitKey: attempt.visitKey,
+      visitFingerprint: attempt.visitFingerprint,
+      visitedAtIso: attempt.visitedAtIso,
+      appKey: attempt.appKey,
+      submitKey: attempt.submitKey,
+      submitFingerprint: attempt.submitFingerprint,
+      evidenceKeys: attempt.evidenceKeys,
+      evidenceFingerprints: attempt.evidenceFingerprints,
+      evidenceCapturedAt: attempt.evidenceCapturedAt,
+      remoteId: attempt.remoteId ?? latest.remoteId,
+      shipmentId: attempt.shipmentId ?? latest.shipmentId,
+      dataVersion: attempt.dataVersion ?? latest.dataVersion,
+    );
+  }
+
+  void _keepAttempt(DoaDraft baseline, DoaDraft attempt) {
+    draft = _mergeIdempotency(draft ?? baseline, attempt);
+    unawaited(_repo.store.save(draft!));
+  }
+
+  void _present(DoaApiException e, {String prefix = ''}) {
+    if (e.openApplication && e.isMine == true && e.applicationId != null) {
+      openApplicationId = e.applicationId;
+      fieldErrorCode = null;
+      fieldErrorText = null;
+      lastError = null;
+      return;
+    }
+    lastError = '$prefix${e.message}';
+    if (e.openApplication && e.isMine != true) {
+      fieldErrorCode = 'taxNumber';
+      fieldErrorText = e.message;
+      return;
+    }
+    final leaf = e.fieldCode == null ? null : doaFieldLeaf(e.fieldCode!);
+    if (leaf != null && doaFieldIsInput(leaf)) {
+      fieldErrorCode = leaf;
+      fieldErrorText = e.message;
+    } else {
+      fieldErrorCode = null;
+      fieldErrorText = null;
+    }
+  }
+
+  /// Süren vergi sorgusu. Test bunu bekler.
+  Future<void> pendingLookup = Future<void>.value();
+
+  void _scheduleLookup(DoaDraft next) {
+    final l = live;
+    if (l == null) return;
+    final tax = next.taxId.replaceAll(RegExp(r'\D'), '');
+    if (tax.length != 10) return;
+    final point = switch (next.siteKind) {
+      DoaSiteKind.branch => 'BRANCH',
+      DoaSiteKind.headquarters => 'HEAD_OFFICE',
+      null => '',
+    };
+    final branch = next.siteKind == DoaSiteKind.branch
+        ? next.branchName.trim()
+        : '';
+    final stamp = '$tax|$point|$branch';
+    if (stamp == _lookupStamp) return;
+    _lookupStamp = stamp;
+    final gen = ++_lookupGen;
+    final clientId = next.clientId;
+    pendingLookup = _runLookup(l, tax, point, branch, gen, clientId);
+  }
+
+  Future<void> _runLookup(
+    DoaLive l,
+    String tax,
+    String point,
+    String branch,
+    int gen,
+    String clientId,
+  ) async {
+    try {
+      final hit = await l.api.lookupApplication(
+        taxNumber: tax,
+        pointTypeCode: point.isEmpty ? null : point,
+        branchName: branch.isEmpty ? null : branch,
+      );
+      if (gen != _lookupGen || draft?.clientId != clientId || hit == null) {
+        return;
+      }
+      _present(
+        DoaApiException(
+          'DOA_OPEN_APPLICATION_EXISTS',
+          applicationId: hit.applicationId,
+          isMine: hit.isMine,
+          serverMessage: hit.message,
+        ),
+      );
+      notifyListeners();
+    } on DoaApiException catch (e) {
+      if (gen != _lookupGen || draft?.clientId != clientId) return;
+      if (!e.openApplication) return;
+      _present(e);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  bool _clearsField(String code, DoaDraft a, DoaDraft b) {
+    final leaf = doaFieldLeaf(code);
+    return switch (leaf) {
+      'taxNumber' => a.taxId != b.taxId,
+      'legalTitle' => a.legalName != b.legalName,
+      'signName' => a.signName != b.signName,
+      'businessTypeCode' =>
+        a.businessType != b.businessType ||
+            a.businessTypeCode != b.businessTypeCode,
+      'pointTypeCode' => a.siteKind != b.siteKind,
+      'branchName' => a.branchName != b.branchName,
+      'cityId' => a.cityId != b.cityId || a.city != b.city,
+      'districtId' => a.districtId != b.districtId || a.district != b.district,
+      'neighborhoodId' || 'neighborhoodText' =>
+        a.neighborhoodId != b.neighborhoodId ||
+            a.neighborhood != b.neighborhood,
+      'addressLine' =>
+        a.line != b.line ||
+            a.street != b.street ||
+            a.door != b.door ||
+            a.unit != b.unit,
+      'latitude' || 'longitude' => a.lat != b.lat || a.lng != b.lng,
+      'firstName' => a.firstName != b.firstName,
+      'lastName' => a.lastName != b.lastName,
+      'phone' => a.mobile != b.mobile,
+      'email' => a.email != b.email,
+      'workPhone' => a.workPhone != b.workPhone,
+      _ => false,
+    };
   }
 
   /// Canlı adres seçimi.

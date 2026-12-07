@@ -89,7 +89,29 @@ class DoaApi {
     return visit is Map ? Map<String, dynamic>.from(visit) : const {};
   });
 
+  /// Vergi numarasıyla açık başvuru var mı. Kayıt yoksa null.
+  /// Yanıt hem `application.id` hem `applicationId` / `isMine` olabilir.
+  Future<({String applicationId, bool isMine, String? message})?>
+  lookupApplication({
+    required String taxNumber,
+    String? pointTypeCode,
+    String? branchName,
+  }) => _run(() async {
+    final res = await dio.post<dynamic>(
+      '$root/applications/lookup',
+      data: {
+        'taxNumber': taxNumber,
+        if (pointTypeCode != null && pointTypeCode.isNotEmpty)
+          'pointTypeCode': pointTypeCode,
+        if (branchName != null && branchName.trim().isNotEmpty)
+          'branchName': branchName.trim(),
+      },
+    );
+    return openApplicationFrom(_data(res));
+  });
+
   /// Ziyaretten taslak başvuru. Yanıtta `id`, `shipmentId`, `dataVersion`.
+  /// Anahtar ziyaret anahtarından ayrıdır.
   Future<Map<String, dynamic>> createApplication({
     required String visitId,
     required String idempotencyKey,
@@ -203,8 +225,9 @@ class DoaApi {
     double? latitude,
     double? longitude,
     DateTime? capturedAt,
+    String? idempotencyKey,
   }) => _run(() async {
-    final key = Vault.newUuid();
+    final key = idempotencyKey ?? Vault.newUuid();
     final form = FormData.fromMap({
       'evidenceType': 'PHOTO',
       'requirementCode': requirementCode,
@@ -234,6 +257,31 @@ class DoaApi {
 }
 
 /// DOA hata yanıtı: `error.code` ve DOA'ya özgü ayrıntılar.
+/// Lookup gövdesinden açık başvuru. Kayıt yoksa null.
+({String applicationId, bool isMine, String? message})? openApplicationFrom(
+  Map<String, dynamic> data,
+) {
+  final nested = data['application'];
+  if (nested is Map) {
+    final id = nested['id'] as String?;
+    if (id == null || id.isEmpty) return null;
+    final text = data['message'] ?? nested['message'];
+    return (
+      applicationId: id,
+      isMine: data['isMine'] == true || nested['isMine'] == true,
+      message: text is String ? text : null,
+    );
+  }
+  final id = data['applicationId'] as String?;
+  if (id == null || id.isEmpty) return null;
+  final text = data['message'];
+  return (
+    applicationId: id,
+    isMine: data['isMine'] == true,
+    message: text is String ? text : null,
+  );
+}
+
 class DoaApiException implements Exception {
   DoaApiException(
     this.code, {
@@ -243,6 +291,9 @@ class DoaApiException implements Exception {
     this.dataVersion,
     this.validationErrors = const [],
     this.serverMessage,
+    this.isMine,
+    this.previousErrorCode,
+    this.previousErrorMessage,
   });
 
   factory DoaApiException.from(DioException e) {
@@ -250,17 +301,34 @@ class DoaApiException implements Exception {
     final error = body is Map && body['error'] is Map
         ? body['error'] as Map
         : const {};
+    final previous = error['previousError'];
+    final previousMap = previous is Map ? previous : const {};
+    final isMine = error['isMine'] == true || previousMap['isMine'] == true
+        ? true
+        : error['isMine'] == false || previousMap['isMine'] == false
+        ? false
+        : null;
     return DoaApiException(
       '${error['code'] ?? (body is Map ? body['code'] : null) ?? (e.response == null ? 'NETWORK' : 'DOA_REQUEST_FAILED')}',
       statusCode: e.response?.statusCode,
-      fieldCode: error['fieldCode'] as String?,
-      applicationId: error['applicationId'] as String?,
+      fieldCode:
+          error['fieldCode'] as String? ?? previousMap['fieldCode'] as String?,
+      applicationId:
+          error['applicationId'] as String? ??
+          previousMap['applicationId'] as String?,
       dataVersion: (error['dataVersion'] as num?)?.toInt(),
       validationErrors: [
         for (final v in DoaApi.maps(error['validationErrors']))
           if (v['fieldCode'] is String) v['fieldCode'] as String,
       ],
       serverMessage: error['message'] as String?,
+      isMine: isMine,
+      previousErrorCode:
+          error['previousErrorCode'] as String? ??
+          previousMap['code'] as String?,
+      previousErrorMessage:
+          error['previousErrorMessage'] as String? ??
+          previousMap['message'] as String?,
     );
   }
 
@@ -274,28 +342,58 @@ class DoaApiException implements Exception {
   final List<String> validationErrors;
   final String? serverMessage;
 
+  /// `DOA_OPEN_APPLICATION_EXISTS`: kayıt bu kuryenin mi.
+  final bool? isMine;
+  final String? previousErrorCode;
+  final String? previousErrorMessage;
+
   bool get notEnabled => code == 'DOA_NOT_ENABLED' || statusCode == 403;
 
-  /// Kuryenin anlayacağı Türkçe açıklama (rehberdeki "Hata durumunda").
-  String get message => switch (code) {
-    'NETWORK' => 'Bağlantı yok. İnternet gelince tekrar dene.',
-    'DOA_NOT_ENABLED' => 'Bu hesapta DOA açık değil.',
-    'DOA_OPEN_APPLICATION_EXISTS' => 'Bu işletmede açık bir başvuru var.',
-    'DOA_VERSION_CONFLICT' =>
-      'Başvuru başka bir yerde değişmiş. Güncel hali yüklendi, tekrar dene.',
-    'DOA_FIELD_INVALID' =>
-      'Bir alan hatalı${fieldCode == null ? '' : ' ($fieldCode)'}.',
-    'DOA_TCKN_NOT_ACCEPTED_YET' =>
-      'Vergi levhasındaki 10 haneli vergi numarasını gir.',
-    'DOA_APPLICATION_LOCKED' => 'Başvuru gönderilmiş, artık değiştirilemez.',
-    'DOA_REQUIREMENTS_MISSING' => 'Eksik bilgi ya da belge var.',
-    'DOA_CORRECTION_SCOPE' => 'Bu belge düzeltme talebinde yok.',
-    'DOA_CORRECTION_PENDING' => 'Düzeltme istenen belgelerin hepsi yüklenmedi.',
-    'DOA_APPLICATION_NOT_FOUND' => 'Başvuru bulunamadı.',
-    'FILE_TOO_LARGE' => 'Dosya çok büyük. Tekrar çek.',
-    'REQUIREMENT_CODE_INVALID' => 'Bu belge türü bu başvuruda istenmiyor.',
-    _ => serverMessage ?? 'İşlem tamamlanamadı ($code).',
-  };
+  /// Ağ kopması ve 5xx: aynı gövde aynı anahtarla yeniden denenebilir.
+  bool get retryable => statusCode == null || statusCode! >= 500;
+
+  bool get openApplication =>
+      code == 'DOA_OPEN_APPLICATION_EXISTS' ||
+      previousErrorCode == 'DOA_OPEN_APPLICATION_EXISTS';
+
+  /// Kuryenin göreceği cümle. Sunucu `error.message` gönderdiyse o basılır.
+  String get message {
+    final previous = previousErrorMessage?.trim();
+    if (code == 'IDEMPOTENCY_KEY_REUSED' &&
+        previous != null &&
+        previous.isNotEmpty) {
+      return previous;
+    }
+    final server = serverMessage?.trim();
+    if (openApplication && isMine != true) {
+      if (server != null && server.isNotEmpty) return server;
+      return 'Vergi numarasını ve merkez/şube seçimini kontrol et.';
+    }
+    if (server != null && server.isNotEmpty && code != 'NETWORK') {
+      return server;
+    }
+    return switch (code) {
+      'NETWORK' => 'Bağlantı yok. İnternet gelince tekrar dene.',
+      'DOA_NOT_ENABLED' => 'Bu hesapta DOA açık değil.',
+      'DOA_OPEN_APPLICATION_EXISTS' => 'Bu işletmede açık bir başvuru var.',
+      'DOA_VERSION_CONFLICT' =>
+        'Başvuru başka bir yerde değişmiş. Güncel hali yüklendi, tekrar dene.',
+      'DOA_FIELD_INVALID' => 'Bir alan hatalı.',
+      'DOA_TCKN_NOT_ACCEPTED_YET' =>
+        'Vergi levhasındaki 10 haneli vergi numarasını gir.',
+      'DOA_APPLICATION_LOCKED' => 'Başvuru gönderilmiş, artık değiştirilemez.',
+      'DOA_REQUIREMENTS_MISSING' => 'Eksik bilgi ya da belge var.',
+      'DOA_CORRECTION_SCOPE' => 'Bu belge düzeltme talebinde yok.',
+      'DOA_CORRECTION_PENDING' =>
+        'Düzeltme istenen belgelerin hepsi yüklenmedi.',
+      'DOA_APPLICATION_NOT_FOUND' => 'Başvuru bulunamadı.',
+      'IDEMPOTENCY_KEY_REUSED' =>
+        'Bu işlem daha önce farklı bir içerikle gönderildi.',
+      'FILE_TOO_LARGE' => 'Dosya çok büyük. Tekrar çek.',
+      'REQUIREMENT_CODE_INVALID' => 'Bu belge türü bu başvuruda istenmiyor.',
+      _ => 'İşlem tamamlanamadı ($code).',
+    };
+  }
 
   @override
   String toString() => 'DoaApiException($code, $statusCode)';

@@ -4,6 +4,17 @@ import '../data/vault.dart';
 import 'doa_api.dart';
 import 'doa_models.dart';
 
+/// Canlı adımın hatası ve anahtarları saklanmış taslak.
+class DoaStepException implements Exception {
+  DoaStepException(this.error, this.draft);
+
+  final DoaApiException error;
+  final DoaDraft draft;
+
+  @override
+  String toString() => 'DoaStepException(${error.code})';
+}
+
 /// Ekrandaki evrak yuvası ↔ sunucunun `requirementCode` değeri.
 const doaEvidenceCodes = <DoaSlot, String>{
   DoaSlot.storefrontSign: 'signboardPhoto',
@@ -177,37 +188,52 @@ class DoaLive {
   Future<DoaApplication> detail(String id) async =>
       doaFromServer(await api.application(id));
 
-  /// İşletme adımı: ziyaret ve taslak başvuru yoksa açar. Aynı işletmede
-  /// kuryenin kendi açık başvurusu varsa onun kimliğiyle hata verir.
+  /// İşletme adımı: ziyaret ve taslak başvuru yoksa açar.
+  ///
+  /// Her yeni gövde yeni anahtar alır. Aynı anahtar yalnız aynı gövdenin
+  /// ağ veya 5xx yeniden denemesinde gider. Başvuru anahtarı ziyaret
+  /// anahtarından ayrıdır. 4xx iş kuralında ikinci kez gönderilmez.
   Future<DoaDraft> ensureRemote(DoaDraft d) async {
     if (d.remoteId != null && d.shipmentId != null) return d;
-    final visitKey = 'doa-visit-${d.clientId}';
-    final visit = await api.createVisit({
-      'location': {
-        'signName': d.signName.trim(),
-        if (d.businessTypeCode != null) 'businessTypeCode': d.businessTypeCode,
-        if (d.siteKind != null)
-          'pointTypeCode': d.siteKind == DoaSiteKind.branch
-              ? 'BRANCH'
-              : 'HEAD_OFFICE',
-        if (d.siteKind == DoaSiteKind.branch && d.branchName.trim().isNotEmpty)
-          'branchName': d.branchName.trim(),
-        if (d.lat != null && d.lng != null) 'locationSourceCode': 'GPS',
-      },
-      'outcomeCode': 'APPLICATION',
-      'visitedAt': DateTime.now().toUtc().toIso8601String(),
-      'latitude': ?d.lat,
-      'longitude': ?d.lng,
-    }, idempotencyKey: visitKey);
-    final app = await api.createApplication(
-      visitId: '${visit['id']}',
-      idempotencyKey: 'doa-app-${d.clientId}',
-    );
-    return d.copyWith(
-      remoteId: app['id'] as String?,
-      shipmentId: app['shipmentId'] as String?,
-      dataVersion: (app['dataVersion'] as num?)?.toInt(),
-    );
+    final draft = d.keyedForVisit();
+    try {
+      final visit = await api.createVisit({
+        'location': {
+          'signName': draft.signName.trim(),
+          if (draft.businessTypeCode != null)
+            'businessTypeCode': draft.businessTypeCode,
+          if (draft.siteKind != null)
+            'pointTypeCode': draft.siteKind == DoaSiteKind.branch
+                ? 'BRANCH'
+                : 'HEAD_OFFICE',
+          if (draft.siteKind == DoaSiteKind.branch &&
+              draft.branchName.trim().isNotEmpty)
+            'branchName': draft.branchName.trim(),
+          if (draft.lat != null && draft.lng != null)
+            'locationSourceCode': 'GPS',
+        },
+        'outcomeCode': 'APPLICATION',
+        'visitedAt': draft.visitedAtIso,
+        'latitude': ?draft.lat,
+        'longitude': ?draft.lng,
+      }, idempotencyKey: draft.visitKey!);
+      final withApp = draft.keyedForApplication();
+      try {
+        final app = await api.createApplication(
+          visitId: '${visit['id']}',
+          idempotencyKey: withApp.appKey!,
+        );
+        return withApp.copyWith(
+          remoteId: app['id'] as String?,
+          shipmentId: app['shipmentId'] as String?,
+          dataVersion: (app['dataVersion'] as num?)?.toInt(),
+        );
+      } on DoaApiException catch (e) {
+        throw DoaStepException(e, withApp);
+      }
+    } on DoaApiException catch (e) {
+      throw DoaStepException(e, draft);
+    }
   }
 
   /// Bir adımın alanları (rehberdeki "Ekran → PATCH alanları").
@@ -275,17 +301,21 @@ class DoaLive {
     }
     Map<String, dynamic> res;
     try {
-      res = await api.patch(draft.remoteId!, {
-        'dataVersion': draft.dataVersion ?? 1,
-        ...body,
-      });
+      try {
+        res = await api.patch(draft.remoteId!, {
+          'dataVersion': draft.dataVersion ?? 1,
+          ...body,
+        });
+      } on DoaApiException catch (e) {
+        if (e.code != 'DOA_VERSION_CONFLICT') rethrow;
+        final fresh = await api.application(draft.remoteId!);
+        res = await api.patch(draft.remoteId!, {
+          'dataVersion': (fresh['dataVersion'] as num?)?.toInt() ?? 1,
+          ...body,
+        });
+      }
     } on DoaApiException catch (e) {
-      if (e.code != 'DOA_VERSION_CONFLICT') rethrow;
-      final fresh = await api.application(draft.remoteId!);
-      res = await api.patch(draft.remoteId!, {
-        'dataVersion': (fresh['dataVersion'] as num?)?.toInt() ?? 1,
-        ...body,
-      });
+      throw DoaStepException(e, draft);
     }
     draft = draft.copyWith(dataVersion: (res['dataVersion'] as num?)?.toInt());
     return (
@@ -301,6 +331,8 @@ class DoaLive {
     required String path,
     double? lat,
     double? lng,
+    String? idempotencyKey,
+    DateTime? capturedAt,
   }) async {
     final bytes = await readBytes(path);
     final pdf = path.toLowerCase().endsWith('.pdf');
@@ -312,6 +344,8 @@ class DoaLive {
       contentType: pdf ? 'application/pdf' : 'image/jpeg',
       latitude: lat,
       longitude: lng,
+      idempotencyKey: idempotencyKey,
+      capturedAt: capturedAt,
     );
   }
 
@@ -334,13 +368,18 @@ class DoaLive {
       );
     }
     final version = (req['dataVersion'] as num?)?.toInt() ?? d.dataVersion ?? 1;
-    return doaFromServer(
-      await api.submit(
-        id,
-        dataVersion: version,
-        idempotencyKey: Vault.newUuid(),
-      ),
-    );
+    final keyed = d.keyedForSubmit(id, version);
+    try {
+      return doaFromServer(
+        await api.submit(
+          id,
+          dataVersion: version,
+          idempotencyKey: keyed.submitKey!,
+        ),
+      );
+    } on DoaApiException catch (e) {
+      throw DoaStepException(e, keyed);
+    }
   }
 
   /// Düzeltme: işaretli belgeyi yükler; hepsi karşılandıysa yeniden gönderir.
@@ -358,10 +397,11 @@ class DoaLive {
     );
     final fresh = await detail(app.id);
     if (fresh.issues.isEmpty && fresh.allowedActions.contains('SUBMIT')) {
+      final version = fresh.dataVersion ?? 1;
       return doaFromServer(
         await api.submit(
           app.id,
-          dataVersion: fresh.dataVersion ?? 1,
+          dataVersion: version,
           idempotencyKey: Vault.newUuid(),
         ),
       );

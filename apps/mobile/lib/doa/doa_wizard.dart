@@ -118,9 +118,27 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
     final ok = _stepOk(draft);
     final ctrl = ref.watch(doaProvider);
     final missing = ok ? const <String>[] : _missing(draft, _step);
-    // Hata mesajları alttan bildirim olarak.
+    String? serverError(String code) {
+      final current = ctrl.fieldErrorCode;
+      if (current == null || doaFieldLeaf(current) != code) return null;
+      final text = ctrl.fieldErrorText;
+      if (text == null || text.isEmpty) return null;
+      return text;
+    }
+
+    // Açık başvuru bu kuryenin ise takip ekranına geç. Diğer hatalar alttan.
+    final openId = ctrl.openApplicationId;
     final error = ctrl.lastError;
-    if (error != null) {
+    if (openId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final id = ref.read(doaProvider).takeOpenApplication();
+        if (id == null) return;
+        Navigator.of(context).pushReplacement(
+          DgPageRoute<void>(builder: (_) => DoaTrackingScreen(id: id)),
+        );
+      });
+    } else if (error != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final e = ref.read(doaProvider).takeError();
@@ -137,13 +155,19 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
         draft: draft,
         onChanged: _edit,
         types: ref.read(doaProvider).businessTypes,
+        serverError: serverError,
       ),
       2 => _AddressStep(
         draft: draft,
         onChanged: _edit,
         places: ctrl.isLive ? ctrl : null,
+        serverError: serverError,
       ),
-      3 => _ContactStep(draft: draft, onChanged: _edit),
+      3 => _ContactStep(
+        draft: draft,
+        onChanged: _edit,
+        serverError: serverError,
+      ),
       4 => _PhotoStep(draft: draft, onChanged: _edit),
       5 => _DocStep(draft: draft, onChanged: _edit),
       6 => _EkbStep(draft: draft, onChanged: _edit),
@@ -579,11 +603,13 @@ class _BusinessStep extends StatelessWidget {
     required this.draft,
     required this.onChanged,
     required this.types,
+    this.serverError,
   });
 
   final DoaDraft draft;
   final ValueChanged<DoaDraft> onChanged;
   final List<DoaOption> types;
+  final String? Function(String code)? serverError;
 
   @override
   Widget build(BuildContext context) {
@@ -604,10 +630,12 @@ class _BusinessStep extends StatelessWidget {
           maxLength: DoaDraft.signLimit,
           capitalization: TextCapitalization.words,
           ok: draft.signName.trim().isNotEmpty,
+          error: serverError?.call('signName'),
           onChanged: (v) => onChanged(draft.copyWith(signName: v)),
         ),
         const _Label('İşletme türü'),
         _BusinessTypes(draft: draft, types: types, onChanged: onChanged),
+        _ServerNote(serverError?.call('businessTypeCode')),
         const SizedBox(height: 18),
         DoaField(
           key: const Key('doa-legal'),
@@ -618,6 +646,7 @@ class _BusinessStep extends StatelessWidget {
           capitalization: TextCapitalization.words,
           helper: 'Vergi levhasında yazdığı gibi',
           ok: draft.legalName.trim().isNotEmpty,
+          error: serverError?.call('legalTitle'),
           onChanged: (v) => onChanged(draft.copyWith(legalName: v)),
         ),
         DoaField(
@@ -632,6 +661,7 @@ class _BusinessStep extends StatelessWidget {
           ],
           ok: draft.taxIdOk,
           helper: 'Vergi levhasındaki 10 haneli numara · $digits/10',
+          error: serverError?.call('taxNumber'),
           onChanged: (v) =>
               onChanged(draft.copyWith(taxId: v, taxIdType: DoaTaxIdType.vkn)),
         ),
@@ -656,6 +686,7 @@ class _BusinessStep extends StatelessWidget {
             ),
           ],
         ),
+        _ServerNote(serverError?.call('pointTypeCode')),
         if (draft.siteKind == DoaSiteKind.branch) ...[
           const SizedBox(height: 12),
           Appear(
@@ -666,6 +697,7 @@ class _BusinessStep extends StatelessWidget {
               value: draft.branchName,
               capitalization: TextCapitalization.words,
               ok: draft.branchName.trim().isNotEmpty,
+              error: serverError?.call('branchName'),
               onChanged: (v) => onChanged(draft.copyWith(branchName: v)),
             ),
           ),
@@ -680,6 +712,7 @@ class _AddressStep extends StatelessWidget {
     required this.draft,
     required this.onChanged,
     this.places,
+    this.serverError,
   });
 
   final DoaDraft draft;
@@ -687,6 +720,7 @@ class _AddressStep extends StatelessWidget {
 
   /// Canlıda il/ilçe/mahalle sunucu listesinden seçilir (kimlik gerekir).
   final DoaController? places;
+  final String? Function(String code)? serverError;
 
   @override
   Widget build(BuildContext context) {
@@ -783,9 +817,17 @@ class _AddressStep extends StatelessWidget {
             ),
           ],
         ),
+        _ServerNote(
+          serverError?.call('latitude') ?? serverError?.call('longitude'),
+        ),
         const SizedBox(height: 18),
         if (places != null)
-          _LivePlaces(draft: draft, onChanged: onChanged, ctrl: places!)
+          _LivePlaces(
+            draft: draft,
+            onChanged: onChanged,
+            ctrl: places!,
+            serverError: serverError,
+          )
         else ...[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -795,6 +837,7 @@ class _AddressStep extends StatelessWidget {
                   label: 'İl',
                   value: draft.city,
                   capitalization: TextCapitalization.words,
+                  error: serverError?.call('cityId'),
                   onChanged: (v) => onChanged(draft.copyWith(city: v)),
                 ),
               ),
@@ -804,6 +847,7 @@ class _AddressStep extends StatelessWidget {
                   label: 'İlçe',
                   value: draft.district,
                   capitalization: TextCapitalization.words,
+                  error: serverError?.call('districtId'),
                   onChanged: (v) => onChanged(draft.copyWith(district: v)),
                 ),
               ),
@@ -813,6 +857,9 @@ class _AddressStep extends StatelessWidget {
             label: 'Mahalle',
             value: draft.neighborhood,
             capitalization: TextCapitalization.words,
+            error:
+                serverError?.call('neighborhoodId') ??
+                serverError?.call('neighborhoodText'),
             onChanged: (v) => onChanged(draft.copyWith(neighborhood: v)),
           ),
         ],
@@ -820,6 +867,7 @@ class _AddressStep extends StatelessWidget {
           label: 'Açık adres',
           icon: LucideIcons.mapPinned,
           value: draft.line,
+          error: serverError?.call('addressLine'),
           onChanged: (v) => onChanged(draft.copyWith(line: v)),
         ),
         DoaField(
@@ -960,10 +1008,15 @@ class _Nudge extends StatelessWidget {
 }
 
 class _ContactStep extends StatelessWidget {
-  const _ContactStep({required this.draft, required this.onChanged});
+  const _ContactStep({
+    required this.draft,
+    required this.onChanged,
+    this.serverError,
+  });
 
   final DoaDraft draft;
   final ValueChanged<DoaDraft> onChanged;
+  final String? Function(String code)? serverError;
 
   @override
   Widget build(BuildContext context) {
@@ -987,6 +1040,7 @@ class _ContactStep extends StatelessWidget {
                 value: draft.firstName,
                 capitalization: TextCapitalization.words,
                 autofill: const [AutofillHints.givenName],
+                error: serverError?.call('firstName'),
                 onChanged: (v) => onChanged(draft.copyWith(firstName: v)),
               ),
             ),
@@ -997,6 +1051,7 @@ class _ContactStep extends StatelessWidget {
                 value: draft.lastName,
                 capitalization: TextCapitalization.words,
                 autofill: const [AutofillHints.familyName],
+                error: serverError?.call('lastName'),
                 onChanged: (v) => onChanged(draft.copyWith(lastName: v)),
               ),
             ),
@@ -1013,6 +1068,7 @@ class _ContactStep extends StatelessWidget {
               ? formatMobile(draft.mobile)
               : 'Örn. 0532 123 45 67',
           ok: mobileDigits >= 10,
+          error: serverError?.call('phone'),
           onChanged: (v) => onChanged(draft.copyWith(mobile: v)),
         ),
         DoaField(
@@ -1021,6 +1077,7 @@ class _ContactStep extends StatelessWidget {
           value: draft.workPhone,
           keyboard: TextInputType.phone,
           optional: true,
+          error: serverError?.call('workPhone'),
           onChanged: (v) => onChanged(draft.copyWith(workPhone: v)),
         ),
         DoaField(
@@ -1032,9 +1089,11 @@ class _ContactStep extends StatelessWidget {
           autofill: const [AutofillHints.email],
           action: TextInputAction.done,
           ok: mailOk,
-          error: mail.length > 3 && mail.contains('@') && !mailOk
-              ? 'E-posta eksik görünüyor'
-              : null,
+          error:
+              serverError?.call('email') ??
+              (mail.length > 3 && mail.contains('@') && !mailOk
+                  ? 'E-posta eksik görünüyor'
+                  : null),
           onChanged: (v) => onChanged(draft.copyWith(email: v)),
         ),
       ],
@@ -1736,11 +1795,13 @@ class _LivePlaces extends StatefulWidget {
     required this.draft,
     required this.onChanged,
     required this.ctrl,
+    this.serverError,
   });
 
   final DoaDraft draft;
   final ValueChanged<DoaDraft> onChanged;
   final DoaController ctrl;
+  final String? Function(String code)? serverError;
 
   @override
   State<_LivePlaces> createState() => _LivePlacesState();
@@ -1831,12 +1892,15 @@ class _LivePlacesState extends State<_LivePlaces> {
             ),
           ],
         ),
+        _ServerNote(widget.serverError?.call('cityId')),
+        _ServerNote(widget.serverError?.call('districtId')),
         if (_typeNeighborhood)
           DoaField(
             label: 'Mahalle',
             value: d.neighborhood,
             capitalization: TextCapitalization.words,
             helper: 'Listede olmayan mahalle',
+            error: widget.serverError?.call('neighborhoodText'),
             onChanged: (v) => widget.onChanged(d.copyWith(neighborhood: v)),
           )
         else
@@ -1860,6 +1924,8 @@ class _LivePlacesState extends State<_LivePlaces> {
               );
             },
           ),
+        if (!_typeNeighborhood)
+          _ServerNote(widget.serverError?.call('neighborhoodId')),
         if (!_typeNeighborhood && d.districtId != null)
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 10),
@@ -1876,6 +1942,22 @@ class _LivePlacesState extends State<_LivePlaces> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _ServerNote extends StatelessWidget {
+  const _ServerNote(this.text);
+
+  final String? text;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = text;
+    if (value == null || value.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(value, style: Dg.typeCaption(color: Dg.bad)),
     );
   }
 }
