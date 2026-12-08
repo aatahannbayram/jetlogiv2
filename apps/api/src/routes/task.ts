@@ -289,6 +289,7 @@ export async function taskRoutes(app: FastifyInstance, { ctx }: { ctx: AppContex
         expiresAt: issued.expiresAt.toISOString(),
         resendAvailableAt: issued.resendAvailableAt.toISOString(),
         attemptsRemaining: issued.attemptsRemaining,
+        channel: issued.channel,
       };
     },
   );

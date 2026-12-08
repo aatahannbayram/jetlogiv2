@@ -201,6 +201,8 @@ export const TaskOtpSendResponse = z
     expiresAt: Timestamp,
     resendAvailableAt: Timestamp,
     attemptsRemaining: z.number().int().nonnegative(),
+    /** Kodun gittiği kanal. `ivr` istenip sesli arama başarısızsa `sms`. */
+    channel: z.enum(['sms', 'ivr']).optional(),
   })
   .openapi('TaskOtpSendResponse');
 

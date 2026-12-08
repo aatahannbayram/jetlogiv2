@@ -54,6 +54,30 @@ export interface IssuedChallenge {
   resendAvailableAt: Date;
   attemptsRemaining: number;
   integrityNonce: string;
+  /** Kodun gerçekten gittiği kanal. IVR başarısızsa `sms` olur. */
+  channel: 'sms' | 'ivr';
+}
+
+/**
+ * Kodu gönderir ve kullanılan kanalı döner. IVR (994) istendiyse önce sesli
+ * arama denenir; Solveline hata verirse ya da IVR kapalıysa aynı kod SMS ile
+ * gider. Kurye kapıda beklerken "kod gelmedi" ile kalmasın diye.
+ * SMS de başarısız olursa hata yukarı çıkar.
+ */
+export async function deliverOtpCode(
+  sms: SmsProvider,
+  params: { channel?: 'sms' | 'ivr'; phone: string; code: string; body: string },
+): Promise<'sms' | 'ivr'> {
+  if (params.channel === 'ivr' && sms.callWithCode) {
+    try {
+      await sms.callWithCode({ to: params.phone, code: params.code, language: 'tr' });
+      return 'ivr';
+    } catch {
+      // Düşüş SMS'e; aşağıda.
+    }
+  }
+  await sms.send({ to: params.phone, body: params.body });
+  return 'sms';
 }
 
 export class OtpService {
@@ -100,10 +124,17 @@ export class OtpService {
       .returning({ id: otpChallenges.id });
 
     const body = this.renderMessage(params.purpose, code, policy.ttlSeconds);
-    if (params.channel === 'ivr' && this.sms.callWithCode) {
-      await this.sms.callWithCode({ to: params.phone, code, language: 'tr' });
-    } else {
-      await this.sms.send({ to: params.phone, body });
+    const channel = await deliverOtpCode(this.sms, {
+      channel: params.channel,
+      phone: params.phone,
+      code,
+      body,
+    });
+    if (channel !== (params.channel ?? 'sms')) {
+      await this.db
+        .update(otpChallenges)
+        .set({ channel })
+        .where(eq(otpChallenges.id, row!.id));
     }
 
     return {
@@ -113,6 +144,7 @@ export class OtpService {
       resendAvailableAt,
       attemptsRemaining: policy.maxAttempts,
       integrityNonce,
+      channel,
     };
   }
 

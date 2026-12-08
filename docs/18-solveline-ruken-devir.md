@@ -1,6 +1,6 @@
 # Solveline devir notu (Ruken)
 
-**Tarih:** 02.12.2026
+**Tarih:** 02.12.2026 (güncelleme 08.12.2026)
 **Kapsam:** Solveline'ı biz çağırırız (giden yön). Sesli asistanın bizi çağırması (AI agent) ve anket sonucu bu notun dışında. İkisi Hande'nin kararını bekliyor.
 
 ## Durum
@@ -55,6 +55,8 @@ Numaralar 90 ile başlar, `+` yoktur. Token git'e yazılmaz. Sunucunun çıkış
 - **SMS:** `POST https://smslogin.nac.com.tr:9588/sms/create`, Basic auth. Gövde: `type: 1`, `sendingType: 0`, `number: 90…`, `sender: JETLOGI`.
 - **Sesli (IVR 994):** Aynı `/call/call` isteği gönderilir. `application: "DYNAMIC"`, `destination: "994"`, `caller.1`: yalnızca alıcı (kurye bağlanmaz), `variable: "1@tr@<kod>"`, örneğin `1@tr@123456`.
   - Şu an Solveline tarafında kapanıyor. Düzelene kadar IVR başarısız olursa SMS ile gönderilmesi önerilir.
+  - **08.12 güncelleme:** `apps/api/src/services/otp.ts` içindeki `deliverOtpCode` bunu yapar. `/call/call` hata verirse ya da `SOLVELINE_FIRMA_ID` boşsa aynı kod SMS ile gider. Kayıttaki `channel` `sms` olarak düzeltilir ve yanıtta `channel: "sms"` döner (alan isteğe bağlı, eski istemci etkilenmez). Testi `apps/api/test/otp-fallback.test.ts`.
+  - Sınır: bugünkü arızada Solveline aramayı kabul ediyor (`status: "1"`), telefon çalıyor, açılınca kapanıyor. İstek anında hata olmadığı için otomatik düşüş bunu yakalamaz. Kurye bu durumda uygulamadan SMS ile yeniden ister. Kalıcı çözüm Solveline'ın 994 yönlendirmesini düzeltmesi.
 
 ## 3. Randevu bildirimi (IVR 993)
 
@@ -86,5 +88,7 @@ Script önce ayarları kontrol eder, sonra token'ı arama yapmadan doğrular. `T
 
 ## Bu notun dışında (Hande)
 
-- **AI agent:** Sesli asistanın bizi çağıracağı uçlar (`/v1/ivr/shipments`, `/v1/ivr/shipments/{reference}/tickets`). Açık kararlar `docs/10-jetlogi-ai-santral-kararlar.md` dosyasında.
-- **Anket:** `POST /v1/ivr/results` (uniqueId, müşteri numarası, cevap). Soru seti ve cevaptan sonra ne olacağı belli değil.
+Gelen yön Ruken'in santral API'sindedir: `https://api-ivr.dijigoo.com/api/ivr/v1` (sözleşme `/swagger/santral.yaml`). Tokensız istek 401 döner (08.12'de tekrar doğrulandı). Bu repodaki `apps/api` `/v1/ivr/*` uçları eski taslaktır, kullanılmaz.
+
+- **AI agent:** `POST /calls/{callId}/handoff` ve `/outcome`. Açık kararlar `docs/10-jetlogi-ai-santral-kararlar.md` dosyasında.
+- **Anket:** `POST /calls/{callId}/survey`. Soru seti ve cevaptan sonra ne olacağı belli değil.
