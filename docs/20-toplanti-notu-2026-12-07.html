@@ -1,0 +1,531 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8" /><title>Dijigoo toplantı notu, 7 Aralık 2026</title>
+<style>
+  @font-face { font-family: Inter; font-weight: 400; font-style: normal; src: url("assets/inter/Inter-400.ttf") format("truetype"); }
+  @font-face { font-family: Inter; font-weight: 500; font-style: normal; src: url("assets/inter/Inter-500.ttf") format("truetype"); }
+  @font-face { font-family: Inter; font-weight: 600; font-style: normal; src: url("assets/inter/Inter-600.ttf") format("truetype"); }
+  @font-face { font-family: Inter; font-weight: 700; font-style: normal; src: url("assets/inter/Inter-700.ttf") format("truetype"); }
+
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { font-family: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; color: #0A0F2B; }
+
+  .sheet {
+    width: 210mm;
+    height: 297mm;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+  .sheet:last-child { page-break-after: auto; break-after: auto; }
+
+  .flow {
+    height: 3px;
+    background: linear-gradient(90deg, #9404FD 0%, #5140FC 34%, #0E97FD 68%, #00EAFE 100%);
+  }
+
+  /* ——— Kapak ——— */
+  .cover {
+    background: #01061F;
+    color: #fff;
+    padding: 18mm 16mm 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .cover .logo { height: 13mm; width: auto; display: block; align-self: flex-start; object-fit: contain; }
+  .cover .kicker {
+    margin-top: 16mm;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #00EAFE;
+  }
+  .cover h1 {
+    margin: 5mm 0 0;
+    font-size: 38px;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+    max-width: 11ch;
+  }
+  .cover .lede {
+    margin: 6mm 0 0;
+    max-width: 34ch;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: #C5CAD3;
+  }
+  .cover .flow { width: 42mm; margin-top: 8mm; border-radius: 2px; }
+  .toc { margin-top: 14mm; display: grid; gap: 0; max-width: 132mm; }
+  .toc a, .toc div {
+    display: grid;
+    grid-template-columns: 12mm 1fr;
+    gap: 3mm;
+    align-items: baseline;
+    padding: 3.2mm 0;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    color: #E8EEF8;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .toc div:last-child { border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .toc b {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: #00EAFE;
+  }
+  .cover .spacer { flex: 1; min-height: 10mm; }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 3.5mm;
+    margin-bottom: 8mm;
+  }
+  .stat {
+    border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.04);
+    border-radius: 3mm;
+    padding: 4.5mm 4mm 4mm;
+  }
+  .stat b {
+    display: block;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .stat span {
+    display: block;
+    margin-top: 2mm;
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: #C5CAD3;
+  }
+  .cover-foot {
+    margin: 0 -16mm;
+    padding: 5mm 16mm 6mm;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+    justify-content: space-between;
+    gap: 8mm;
+    font-size: 10px;
+    line-height: 1.4;
+    color: #9AA3B5;
+  }
+  .cover-foot strong { color: #fff; font-weight: 600; }
+
+  /* ——— İç sayfa ——— */
+  .page { background: #F4F5F8; }
+  .head {
+    height: 20mm;
+    padding: 6mm 14mm 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .head .logo { height: 8.2mm; width: auto; display: block; }
+  .head .meta {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #5B6472;
+    padding-bottom: 1mm;
+  }
+  .body { padding: 7mm 14mm 0; }
+  .foot {
+    position: absolute;
+    left: 14mm;
+    right: 14mm;
+    bottom: 6mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: #5B6472;
+    border-top: 1px solid #E2E5EE;
+    padding-top: 2.5mm;
+  }
+  .foot b { color: #0A0F2B; font-weight: 600; }
+
+  h2 {
+    margin: 0 0 1.5mm;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+  .sub {
+    margin: 0 0 4.5mm;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #374151;
+    max-width: 92ch;
+  }
+  h3 {
+    margin: 0 0 1.5mm;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 2.5mm; overflow: hidden; }
+  th {
+    text-align: left;
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #5B6472;
+    background: #EEF0F6;
+    padding: 2.4mm 3mm;
+  }
+  td {
+    padding: 2.6mm 3mm;
+    font-size: 10px;
+    line-height: 1.35;
+    color: #374151;
+    vertical-align: top;
+    border-top: 1px solid #E8EAF1;
+  }
+  td.issue { color: #0A0F2B; font-weight: 600; }
+  code, .mono {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.92em;
+  }
+
+  .chip {
+    display: inline-block;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.7mm 1.8mm;
+    border-radius: 99px;
+    white-space: nowrap;
+  }
+  .ok { background: #E5F6EA; color: #146C36; }
+  .ask { background: #F3E8FF; color: #6D28D9; }
+  .data { background: #FFF3E6; color: #9A3412; }
+  .live { background: #E6F8FB; color: #0E7490; }
+  .later { background: #EEEFF3; color: #374151; }
+  .empty { background: #F3E8FF; color: #6D28D9; }
+
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+  .card {
+    background: #fff;
+    border-radius: 2.5mm;
+    padding: 3.6mm 4mm 3.8mm;
+    border: 1px solid #E6E8F0;
+  }
+  .card .n {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #9404FD;
+    margin-bottom: 1.2mm;
+  }
+  .card p { margin: 0; font-size: 10.5px; line-height: 1.4; color: #374151; }
+  .card strong { color: #0A0F2B; }
+
+  .req {
+    background: #fff;
+    border-radius: 2.5mm;
+    border: 1px solid #E6E8F0;
+    padding: 4mm 4.5mm 4.2mm;
+    margin-bottom: 3.2mm;
+  }
+  .req .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4mm; }
+  .req p { margin: 1.6mm 0 0; font-size: 10.5px; line-height: 1.42; color: #374151; }
+  pre {
+    margin: 2.4mm 0 0;
+    background: #01061F;
+    color: #E8EEF8;
+    border-radius: 2mm;
+    padding: 2.8mm 3.2mm;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 8.4px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+  }
+  .k { color: #00EAFE; }
+  .s { color: #C4B5FD; }
+
+  .group { margin: 0 0 3.2mm; }
+  .glabel {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0 0 1.4mm;
+  }
+  .glabel b { font-size: 11.5px; letter-spacing: -0.02em; }
+  .glabel span { font-size: 9.5px; color: #5B6472; }
+
+  .row {
+    display: grid;
+    grid-template-columns: 28mm 1fr 38mm;
+    gap: 3mm;
+    background: #fff;
+    border-top: 1px solid #E8EAF1;
+    padding: 2.2mm 3mm;
+  }
+  .group .row:first-of-type { border-top: 0; border-radius: 2.5mm 2.5mm 0 0; }
+  .group .row:last-of-type { border-radius: 0 0 2.5mm 2.5mm; }
+  .rows { border-radius: 2.5mm; overflow: hidden; border: 1px solid #E6E8F0; }
+  .row .ep { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 8.6px; font-weight: 600; color: #0A0F2B; line-height: 1.35; }
+  .row .what { font-size: 10px; line-height: 1.35; color: #374151; }
+  .row .flag { font-size: 9px; line-height: 1.35; color: #5B6472; text-align: right; }
+  .row .flag b { display: block; color: #0A0F2B; font-weight: 600; font-size: 9.5px; }
+
+  .qs { display: grid; gap: 2.6mm; }
+  .q {
+    display: grid;
+    grid-template-columns: 8mm 1fr;
+    gap: 2mm;
+    background: #fff;
+    border: 1px solid #E6E8F0;
+    border-radius: 2.5mm;
+    padding: 3.2mm 3.6mm;
+  }
+  .q .num {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: #9404FD;
+    line-height: 1;
+  }
+  .q p { margin: 0; font-size: 11px; line-height: 1.4; color: #374151; }
+  .q strong { color: #0A0F2B; }
+
+  .note {
+    margin-top: 3.2mm;
+    background: #fff;
+    border-left: 3px solid #9404FD;
+    border-radius: 0 2.5mm 2.5mm 0;
+    padding: 3.2mm 4mm;
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: #374151;
+  }
+  .note strong { color: #0A0F2B; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin-top: 3.2mm; }
+  .mini h3 { font-size: 12px; }
+  .mini p { margin: 0; font-size: 10.5px; line-height: 1.42; color: #374151; }
+  .mini li { font-size: 10.5px; line-height: 1.4; color: #374151; margin: 0 0 1mm; }
+  .mini ul { margin: 1mm 0 0; padding-left: 4mm; }
+  .kv { display: grid; grid-template-columns: 27mm 1fr; gap: 1.8mm 3.5mm; margin: 2.4mm 0 0; }
+  .kv dt { font-size: 8.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #5B6472; padding-top: 0.5mm; }
+  .kv dd { margin: 0; font-size: 10.5px; line-height: 1.45; color: #374151; }
+  .kv dd strong { color: #0A0F2B; }
+  .cover h1 { max-width: 14ch; }
+</style>
+</head><body>
+<style>
+  .lst { margin: 0; padding: 0; list-style: none; background:#fff; border:1px solid #E6E8F0; border-radius:2.5mm; }
+  .lst li { display:grid; grid-template-columns: 1fr auto; gap:3mm; padding:2.4mm 3.5mm; border-top:1px solid #E8EAF1; font-size:10.5px; line-height:1.4; color:#374151; }
+  .lst li:first-child { border-top:0; }
+  .lst li strong { color:#0A0F2B; }
+  .lst li .chip { align-self:start; }
+  .sec { margin: 4.5mm 0 1.8mm; font-size: 12.5px; font-weight:700; letter-spacing:-0.02em; }
+  .big3 { display:grid; grid-template-columns: repeat(3,1fr); gap:3mm; margin-bottom:4mm; }
+  .big3 .card b { display:block; font-size:22px; letter-spacing:-0.03em; color:#0A0F2B; line-height:1; margin-bottom:1.5mm; }
+  td.n { width:10mm; white-space:nowrap; font-weight:700; color:#9404FD; }
+  .rel { display:block; margin-top:0.8mm; font-size:9px; color:#5B6472; }
+  .rel b { color:#9404FD; font-weight:600; }
+  .about { margin:0 0 4mm; background:#fff; border:1px solid #E6E8F0; border-radius:2.5mm; padding:2.6mm 4mm; font-size:10px; line-height:1.45; color:#374151; }
+  .about b { color:#9404FD; }
+  .toc div span small { display:block; font-size:10px; font-weight:400; color:#9AA3B5; margin-top:0.6mm; }
+  .sec small { font-size:9.5px; font-weight:400; color:#5B6472; margin-left:2mm; }
+  .gl { display:grid; grid-template-columns: 1fr 1fr; gap:1.6mm 5mm; background:#fff; border:1px solid #E6E8F0; border-radius:2.5mm; padding:3.2mm 4mm; font-size:10px; line-height:1.4; color:#374151; }
+  .gl strong { color:#0A0F2B; }
+</style>
+<section class="sheet cover">
+  <img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_white.png" alt="Dijigoo" />
+  <div class="kicker">Toplantı notu · 7 Aralık 2026</div>
+  <h1>Dijigoo durum ve DOA</h1>
+  <p class="lede">Operasyon ve yönetim için kısa özet: neler yapıldı, uygulama nasıl denenir, DOA ne durumda, kimden ne bekleniyor.</p>
+  <div class="flow"></div>
+  <div class="toc">
+    <div><b>02</b><span>Kısaca durum ve bugün karar vermemiz gerekenler<small>Genel tablo ve toplantıda yönetimden beklenen 5 karar. Herkes için.</small></span></div>
+    <div><b>03</b><span>Son güncellemelerde neler yapıldı<small>Uygulamada düzeltilen ve eklenen şeyler, hangisinin çalıştığı.</small></span></div>
+    <div><b>04</b><span>DOA: ne hazır, ne eksik, ne bekleniyor<small>Saha başvuru projesi: bugünkü durumu, riskleri ve açık sorular.</small></span></div>
+    <div><b>05</b><span>Uygulamayı adım adım deneme<small>Operasyon ekibinin telefonda deneyeceği 10 adım ve beklenen sonuç.</small></span></div>
+    <div><b>06</b><span>Kim ne yapacak<small>Kalan işler, sorumluları ve önem sırası: Ruken Hanım, biz, operasyon, yönetim.</small></span></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="stats">
+    <div class="stat"><b>1.1.7</b><span>uygulamanın en güncel hâli, telefonda ve internette kullanımda</span></div>
+    <div class="stat"><b>4</b><span>ekran artık gerçek verilerle çalışıyor</span></div>
+    <div class="stat"><b>11</b><span>DOA sorusu Ruken Hanım'ın yanıtını bekliyor</span></div>
+  </div>
+  <div class="cover-foot">
+    <div><strong>Uygulama</strong><br>Dijigoo 1.1.7<br>Android ve uygulama.dijigoo.com</div>
+    <div><strong>Sistem tarafı</strong><br>Veriler ve panel<br>Ruken Hanım'ın ekibi</div>
+    <div><strong>Hazırlayan</strong><br>Ata Han Bayram<br>Mobil ekip</div>
+  </div>
+</section>
+
+<section class="sheet page">
+  <div class="flow"></div>
+  <div class="head"><img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" /><div class="meta">Kısaca durum</div></div>
+  <div class="body">
+    <h2>Nerede duruyoruz?</h2>
+    <div class="about"><b>Bu sayfa:</b> projenin genel durumu ve <b>toplantıda karar vermemiz gereken</b> konular. Ayrıntılar sonraki sayfalarda.</div>
+    <p class="sub">Sahadan gelen sorunların uygulamayla ilgili kısmını düzelttik; yeni hâli (1.1.7) kullanımda. Kalan sorunların çoğu uygulamada değil, verilerin tutulduğu sistem tarafında: bazı özellikler orada henüz yok, bazı kayıtlar eksik. DOA uygulamada hazır, ama sahada kullanmadan önce nasıl deneyeceğimize karar vermeliyiz.</p>
+    <div class="big3">
+      <div class="card"><b>Hazır</b><p>Kurye zimmet listesini görüyor, acente kurye bilgilerini görüyor, stok rakamları, geçmiş gün seçimi, tarih aralığı seçimi.</p></div>
+      <div class="card"><b>Bekliyor</b><p>Acente ile kuryenin birbirini görmesi, uygulamadan kurye ekleme, şifre yenileme, sözleşme metinleri.</p></div>
+      <div class="card"><b>DOA</b><p>Kurye menüsünde var. Sadece izin verilen hesaplarda görünüyor. Girilen kayıt silinemediği için henüz gerçek deneme yapmadık.</p></div>
+    </div>
+    <div class="sec">Bugün karar vermemiz gerekenler</div>
+    <div class="qs">
+      <div class="q"><div class="num">1</div><p><strong>DOA'yı nasıl deneyeceğiz?</strong> Ya Ruken Hanım bize silinebilir kayıtlarla çalışan bir deneme ortamı açar, ya da anlaştığımız tek bir gerçek işletmeyle dikkatli bir deneme yaparız. Önerimiz: deneme ortamı için tarih alalım, gecikirse tek işletmeyle deneyelim.</p></div>
+      <div class="q"><div class="num">2</div><p><strong>Acente DOA'da ne yapacak?</strong> Bugün DOA'yı sadece kurye kullanıyor. Acente, kuryelerinin başvurularını görsün mü, onaylasın mı, yoksa hiç görmesin mi?</p></div>
+      <div class="q"><div class="num">3</div><p><strong>DOA'yı kimler kullanacak?</strong> Sadece kuryeler mi, yoksa kurye olmayan saha satış ekibi de mi? Satış ekibi de kullanacaksa onlar için ayrı hesap gerekir.</p></div>
+      <div class="q"><div class="num">4</div><p><strong>Google Play'e ne zaman çıkıyoruz?</strong> Şu an uygulamayı ekibe davet linkiyle dağıtıyoruz. Mağazaya çıkmak için teknik bir engel kalmadı; hangi şirket hesabıyla ve ne zaman çıkılacağına karar gerekiyor.</p></div>
+      <div class="q"><div class="num">5</div><p><strong>Sözleşme metinleri:</strong> Uygulamada görünen sözleşme ve onay metinleri şu an taslak. Hukukun onayladığı son hâller kimden ve ne zaman gelecek?</p></div>
+    </div>
+    <div class="sec">Belgede geçen birkaç kelime</div>
+    <div class="gl">
+      <div><strong>Sistem tarafı:</strong> verilerin tutulduğu ve panelin çalıştığı yer. Ruken Hanım'ın ekibi yönetiyor.</div>
+      <div><strong>Acente / iş ortağı:</strong> aynı şey; uygulamada "İş Ortağı" yazıyor.</div>
+      <div><strong>Zimmet:</strong> acentenin kuryeye teslim ettiği gönderiler; kurye barkodu okutarak kabul eder.</div>
+      <div><strong>DOA:</strong> kuryenin sahada işletmeden başvuru alıp telefondan göndermesi.</div>
+    </div>
+  </div>
+  <div class="foot"><span><b>Dijigoo</b> · Toplantı notu</span><span>02</span></div>
+</section>
+
+<section class="sheet page">
+  <div class="flow"></div>
+  <div class="head"><img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" /><div class="meta">Yapılanlar</div></div>
+  <div class="body">
+    <h2>Son güncellemelerde neler yapıldı</h2>
+    <div class="about"><b>Bu sayfa:</b> uygulamada <b>bizim tarafımızda</b> tamamlanan işler. Yeşil etiketliler bugün kullanılabilir; turuncu olan, sistem tarafından bilgi bekliyor.</div>
+    <p class="sub">Üç güncelleme. Hepsi hem Android uygulamasında hem de internet adresinde (uygulama.dijigoo.com) kullanımda.</p>
+    <div class="sec">1.1.7 · 7 Aralık</div>
+    <ul class="lst">
+      <li><span><strong>Stok rakamları:</strong> acente ana ekranda elindeki, dağıtımdaki ve teslim edilen gönderi sayısını görüyor.</span><span class="chip ok">Çalışıyor</span></li>
+      <li><span><strong>Geçmiş gün seçimi:</strong> acente gönderiler ekranında önceki bir günü seçip o günün gönderilerine bakabiliyor.</span><span class="chip ok">Çalışıyor</span></li>
+      <li><span><strong>Tarih aralığı seçimi:</strong> performans ekranında istenen iki tarih arası seçilebiliyor (en fazla 3 ay).</span><span class="chip ok">Çalışıyor</span></li>
+      <li><span><strong>"Bağlı olduğum iş ortağı":</strong> kurye profilinde hangi acenteye bağlı olduğunu görecek. Ekran hazır, bilgi sistem tarafından gelince görünecek.</span><span class="chip data">Bilgi bekliyor</span></li>
+      <li><span><strong>Uygulamanın kalıcı kimliği:</strong> Android uygulaması artık şirketimize ait sabit bir kimlikle hazırlanıyor. Google Play'e çıkmak için bu gerekiyordu.</span><span class="chip ok">Tamam</span></li>
+    </ul>
+    <div class="sec">1.1.6 · sahadan gelen sorunlar</div>
+    <ul class="lst">
+      <li><span><strong>Kurye zimmet listesini göremiyordu:</strong> artık acentenin verdiği gönderiler listede. Okutulan gönderi işaretleniyor, "kaç tanesi okutuldu" yazıyor.</span><span class="chip ok">Düzeltildi</span></li>
+      <li><span><strong>Hata olunca boş ekran çıkıyordu:</strong> artık "liste alınamadı, tekrar dene" yazıyor; böylece sorun olduğu anlaşılıyor.</span><span class="chip ok">Düzeltildi</span></li>
+      <li><span><strong>Acente, kuryenin bilgilerini görüyor:</strong> plaka, araç, kullandığı telefon.</span><span class="chip ok">Çalışıyor</span></li>
+    </ul>
+    <div class="sec">1.1.5 · 1 Aralık</div>
+    <ul class="lst">
+      <li><span><strong>DOA eklendi:</strong> kurye menüsünde "DOA Saha" (ayrıntılar sayfa 04'te).</span><span class="chip live">İzinli hesapta</span></li>
+    </ul>
+    <div class="note"><strong>Kontrol:</strong> Uygulamanın tüm otomatik kontrolleri (996 adet) sorunsuz geçiyor. Sahadan gelen sorunlar ve sistem tarafından istediklerimiz ayrı bir raporla Ruken Hanım'a iletildi.</div>
+  </div>
+  <div class="foot"><span><b>Dijigoo</b> · Toplantı notu</span><span>03</span></div>
+</section>
+
+<section class="sheet page">
+  <div class="flow"></div>
+  <div class="head"><img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" /><div class="meta">DOA projesi</div></div>
+  <div class="body">
+    <h2>DOA: ne hazır, ne eksik</h2>
+    <div class="about"><b>Bu sayfa:</b> gündemdeki <b>DOA projesi</b>. Uygulamada ne hazır, neye dikkat edilmeli, Ruken Hanım'dan hangi yanıtları bekliyoruz ve sonra ne yapmayı öneriyoruz.</div>
+    <p class="sub">DOA ile kurye, sahada ziyaret ettiği işletmenin başvurusunu telefonundan alır: işletme ve yetkili bilgileri, belge fotoğrafları, imza, gönder. Gönderilen başvuruyu panelde Ruken Hanım'ın ekibi inceler ve onaylar.</p>
+    <div class="cards">
+      <div class="card"><div class="n">Hazır olan</div><p>Kurye girişi > Menü > <strong>DOA Saha</strong>. Kurye vergi numarası, adres, yetkili bilgisi girer; tabela, vergi levhası, kimlik, imza sirküleri gibi belgelerin fotoğrafını çeker. Eksik bilgi varsa uygulama göndermeye izin vermez. Panelden düzeltme istenirse kurye listesinde görür.</p></div>
+      <div class="card"><div class="n">Kimde görünüyor</div><p>Sadece <strong>DOA izni verilmiş hesaplarda</strong>. İzni Ruken Hanım'ın ekibi hesap hesap açıyor. Menüde DOA yoksa uygulama bozuk değil, o hesaba izin verilmemiş demektir.</p></div>
+      <div class="card"><div class="n">Dikkat</div><p><strong>Gönderilen başvuru gerçek kayıt olur ve silinemez.</strong> Bu yüzden şimdiye kadar sadece sahte verilerle denedik. Uygulamada deneme amaçlı başvuru gönderilmemeli.</p></div>
+      <div class="card"><div class="n">Henüz olmayan</div><p>Acentenin DOA ekranı yok. Kâğıt evrakın teslimi ve hakediş adımları sistemde tanımlı değil. TC kimlik numarasıyla (şahıs) başvuru alınamıyor. İnternet yokken çalışmıyor.</p></div>
+    </div>
+    <div class="sec">Ruken Hanım'ın yanıtını beklediğimiz sorular</div>
+    <table>
+      <tr><th>#</th><th>Soru</th><th>Neden önemli</th></tr>
+      <tr><td class="n">1</td><td class="issue">Deneme ortamı ne zaman açılacak?</td><td>Silinebilir kayıtlarla güvenle denemek için</td></tr>
+      <tr><td class="n">2-3</td><td class="issue">Başvuru numarası ve barkod nasıl olacak?</td><td>Evrak zarfının üstüne ne yazılacağı</td></tr>
+      <tr><td class="n">4</td><td class="issue">Kâğıt evrak teslimi ve hakediş nasıl işleyecek?</td><td>Bu adım şu an uygulamada ilerlemiyor</td></tr>
+      <tr><td class="n">5-7</td><td class="issue">Faaliyet belgesi, gözlemler, kaşesi olmayan işletme</td><td>Zorunlu bilgi eksikse başvuru gönderilemez</td></tr>
+      <tr><td class="n">8</td><td class="issue">Sadece DOA kullanacak hesaplar</td><td>Kurye olmayan satış ekibi girebilsin mi</td></tr>
+      <tr><td class="n">9-11</td><td class="issue">TC kimlik no, bildirim, mahalle listesi</td><td>Şahıs işletmeleri; başvuru durumu değişince haber</td></tr>
+    </table>
+    <div class="sec">Önerdiğimiz sonraki adımlar</div>
+    <ul class="lst">
+      <li><span><strong>Ziyaret sonucu:</strong> kurye "İstemiyor / Kapalı / Yetkili yok" seçeneğine tek dokunuşla basabilsin. Başvuru alınamayan ziyaretler de kayda geçer.</span><span class="chip later">Bizde, kısa iş</span></li>
+      <li><span><strong>Tekrar kayıt uyarısı:</strong> "Bu işletme zaten kayıtlı" uyarısı, aynı işletme iki kez girilmesin.</span><span class="chip later">Bizde, kısa iş</span></li>
+      <li><span><strong>Acentenin rolü:</strong> Muhammet Bey ile belirleyip Ruken Hanım'a iletmek.</span><span class="chip data">Karar</span></li>
+    </ul>
+  </div>
+  <div class="foot"><span><b>Dijigoo</b> · Toplantı notu</span><span>04</span></div>
+</section>
+
+<section class="sheet page">
+  <div class="flow"></div>
+  <div class="head"><img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" /><div class="meta">Deneme adımları</div></div>
+  <div class="body">
+    <h2>Uygulamayı adım adım deneme</h2>
+    <div class="about"><b>Bu sayfa:</b> <b>operasyon ekibi için</b> deneme listesi. Sahadan gelen sorunların düzelip düzelmediğini ve yeni ekranları buradan kontrol ediyoruz.</div>
+    <p class="sub"><strong>Başlamadan önce:</strong> Telefondaki eski Dijigoo uygulamasını silin, sonra e-postayla gelen davetten 1.1.7'yi kurun. Eskisinin üzerine kurulmuyor. İnternetten kullananlar sayfayı yenilesin yeterli. Denemek için bir acente hesabı ve o acenteye bağlı bir kurye hesabı gerekir.</p>
+    <table>
+      <tr><th>#</th><th>Kim, hangi ekran</th><th>Ne yapılır</th><th>Ne görmelisiniz</th></tr>
+      <tr><td class="n">1</td><td class="issue">Acente · Kuryeler</td><td>Kuryeler sekmesini açın</td><td>Bağlı kurye listede. Liste boşsa kurye acenteye bağlanmamış (Ruken Hanım'a bildirilir)</td></tr>
+      <tr><td class="n">2</td><td class="issue">Acente · Kurye bilgisi</td><td>Listede kuryeye dokunun</td><td>Plaka, araç ve kullandığı telefon görünür</td></tr>
+      <tr><td class="n">3</td><td class="issue">Acente · Ana ekran</td><td>Stok rakamlarına bakın; gönderilerde başka bir gün, performansta tarih aralığı seçin</td><td>Rakamlar gelir. 3 aydan uzun aralık seçilince uyarı çıkar</td></tr>
+      <tr><td class="n">4</td><td class="issue">Acente · Zimmet</td><td>Kuryeye gönderi verin ("Kurye ata")</td><td>"Başarılı" mesajı</td></tr>
+      <tr><td class="n">5</td><td class="issue">Kurye · Ana sayfa</td><td>"Okutman gereken gönderi var" kartına dokunun</td><td>Acentenin verdiği gönderilerin listesi açılır</td></tr>
+      <tr><td class="n">6</td><td class="issue">Kurye · Zimmet</td><td>Barkodları okutun, "Zimmeti kabul et"e basın</td><td>Okutulanlar işaretlenir, sayı artar, sonunda liste boşalır</td></tr>
+      <tr><td class="n">7</td><td class="issue">Kurye · Profil</td><td>"Bağlı olduğum iş ortağı" kısmına bakın</td><td>Şimdilik görünmez; sistem tarafı bilgiyi ekleyince çıkacak</td></tr>
+      <tr><td class="n">8</td><td class="issue">Acente · Kurye Ekle</td><td>Düğmeye basın</td><td>"Hazırlanıyor" yazar; sistem tarafı hazır olunca form açılacak</td></tr>
+      <tr><td class="n">9</td><td class="issue">Kurye · Menü > DOA Saha</td><td>Sadece izinli hesapta görünür; ekranları gezin</td><td>Başvuru ekranları açılır. <strong>Göndermeyin:</strong> kayıt gerçek olur, silinemez</td></tr>
+      <tr><td class="n">10</td><td class="issue">Kurye · Bildirim</td><td>Kuryeye yeni bir zimmet verin</td><td>Telefona bildirim gelmeli. Gelmezse hemen haber verin</td></tr>
+    </table>
+    <div class="note"><strong>Bir sorun görürseniz:</strong> ekran görüntüsü alın; hangi hesapla, saat kaçta ve kaçıncı adımda olduğunu yazın. <strong>Boş liste</strong> genelde o bilginin henüz olmadığını, <strong>kırmızı uyarı</strong> ise bağlantı ya da izin sorununu gösterir. İkisini ayrı ayrı bildirmeniz sorunu bulmamızı hızlandırır.</div>
+  </div>
+  <div class="foot"><span><b>Dijigoo</b> · Toplantı notu</span><span>05</span></div>
+</section>
+
+<section class="sheet page">
+  <div class="flow"></div>
+  <div class="head"><img class="logo" src="../apps/mobile/assets/brand/3.0x/wordmark_navy.png" alt="Dijigoo" /><div class="meta">Kim ne yapacak</div></div>
+  <div class="body">
+    <h2>Kim ne yapacak</h2>
+    <div class="about"><b>Bu sayfa:</b> işi bitmemiş konuların <b>kimde olduğu</b> ve önem sırası. Her maddenin altında neyle ilgili olduğu ve uygulamada nerede görüneceği yazıyor.</div>
+    <p class="sub">Önem sırasıyla. "Bekliyor" yazan işlerin uygulamadaki ekranları hazır; sistem tarafı tamamlanınca kısa sürede açarız.</p>
+    <div class="sec">Sistem tarafı · Ruken Hanım<small>Veriler ve panel. Bunlar bitmeden uygulamada açamayız.</small></div>
+    <ul class="lst">
+      <li><span><strong>1. Acente ile kuryeyi birbirine bağlamak:</strong> panelden açılan kurye acentesine bağlanmıyor. Sahadaki "acente kuryeyi görmüyor" sorununun sebebi bu.<span class="rel"><b>İlgili:</b> saha raporu madde 1 ve 4 · Acente > Kuryeler (deneme adımı 1)</span></span><span class="chip data">Acil</span></li>
+      <li><span><strong>2. Uygulamadan kurye ekleme:</strong> acente yeni kuryeyi telefondan ekleyebilsin.<span class="rel"><b>İlgili:</b> saha raporu madde 2 · Acente > Kuryeler > Kurye Ekle (adım 8)</span></span><span class="chip data">Acil</span></li>
+      <li><span><strong>3. DOA:</strong> deneme hesaplarına izin, deneme ortamı ve 11 sorunun yanıtı.<span class="rel"><b>İlgili:</b> saha raporu madde 5 ve sayfa 04 · Kurye > Menü > DOA Saha (adım 9)</span></span><span class="chip data">Acil</span></li>
+      <li><span><strong>4. Kuryenin bağlı olduğu acente bilgisi.</strong><span class="rel"><b>İlgili:</b> kurye kendi acentesini göremiyor · Kurye > Profil (adım 7)</span></span><span class="chip ask">Orta</span></li>
+      <li><span><strong>5. Acente için "şifremi unuttum" ve hesap açma linki.</strong><span class="rel"><b>İlgili:</b> Ruken Hanım'ın sorusu · yeni acente kendi şifresini alamıyor</span></span><span class="chip ask">Orta</span></li>
+      <li><span><strong>6. Sonra:</strong> kart yenileme, gün sonu kapatma, dağıtım planı, fatura ve evrak ekranlarının içerikleri.<span class="rel"><b>İlgili:</b> acente menüsündeki "hazırlanıyor" yazan ekranlar</span></span><span class="chip later">Sonra</span></li>
+    </ul>
+    <div class="sec">Mobil ekip · biz<small>Uygulamanın kendisi.</small></div>
+    <ul class="lst">
+      <li><span>Sistem tarafı hazır oldukça kurye ekleme, şifre yenileme ve bağlı acente ekranlarını açmak.<span class="rel"><b>İlgili:</b> yukarıdaki 2, 4 ve 5. maddeler</span></span><span class="chip later">Bekliyor</span></li>
+      <li><span>DOA'ya ziyaret sonucu ve tekrar kayıt uyarısını eklemek; deneme ortamı açılınca baştan sona denemek.<span class="rel"><b>İlgili:</b> sayfa 04, önerdiğimiz sonraki adımlar</span></span><span class="chip ask">Sıradaki</span></li>
+      <li><span>Acenteler için kısa kurulum rehberi; karar çıkınca Google Play hazırlığı.<span class="rel"><b>İlgili:</b> sayfa 02, karar 4 · bugün uygulama davet linkiyle kuruluyor</span></span><span class="chip ask">Sıradaki</span></li>
+      <li><span>Yeni sürümde telefona bildirimlerin geldiğini kontrol etmek.<span class="rel"><b>İlgili:</b> deneme adımı 10</span></span><span class="chip ask">Bu hafta</span></li>
+    </ul>
+    <div class="sec">Operasyon ve yönetim<small>Deneme ve kararlar.</small></div>
+    <ul class="lst">
+      <li><span><strong>Operasyon (Muhammet Bey):</strong> sayfa 05'teki adımları denemek; acentenin DOA'daki rolünü belirlemek.<span class="rel"><b>İlgili:</b> sayfa 05 ve sayfa 02, karar 2</span></span><span class="chip ask">Bu hafta</span></li>
+      <li><span><strong>Yönetim:</strong> sayfa 02'deki beş karar.<span class="rel"><b>İlgili:</b> DOA denemesi, DOA kullanıcıları, Google Play, sözleşmeler</span></span><span class="chip data">Karar</span></li>
+      <li><span><strong>Hukuk:</strong> sözleşme ve onay metinlerinin son hâli.<span class="rel"><b>İlgili:</b> sayfa 02, karar 5 · uygulamadaki onay ekranları</span></span><span class="chip ask">Orta</span></li>
+    </ul>
+    <div class="note"><strong>Önemli risk:</strong> Uygulamanın kalıcı kimliği (dosyası ve şifresi) şu an tek bir bilgisayarda duruyor. Kaybolursa uygulama aynı adla bir daha güncellenemez, herkesin yeniden kurması gerekir. Bu hafta güvenli bir yere yedeklenmeli.</div>
+  </div>
+  <div class="foot"><span><b>Dijigoo</b> · Toplantı notu</span><span>06</span></div>
+</section>
+</body>
+</html>
