@@ -38,6 +38,27 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
 
   void _edit(DoaDraft next) => ref.read(doaProvider).edit(next);
 
+  /// İşletme başvuru istemiyor, kapalı ya da yetkili yok: yalnız ziyaret.
+  Future<void> _recordVisitOnly() async {
+    FocusScope.of(context).unfocus();
+    final saved = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Dg.surface1,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const _VisitOutcomeSheet(),
+    );
+    if (saved == null || !mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.of(context).maybePop();
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(saved)));
+  }
+
   bool _stepOk(DoaDraft draft) => switch (_step) {
     0 => draft.firmOk,
     1 => draft.businessOk,
@@ -150,12 +171,41 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
       });
     }
     final body = switch (_step) {
-      0 => _FirmStep(draft: draft, onChanged: _edit),
-      1 => _BusinessStep(
-        draft: draft,
-        onChanged: _edit,
-        types: ref.read(doaProvider).businessTypes,
-        serverError: serverError,
+      0 => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _FirmStep(draft: draft, onChanged: _edit),
+          const SizedBox(height: 18),
+          Center(
+            child: TextButton.icon(
+              key: const Key('doa-visit-only'),
+              onPressed: _recordVisitOnly,
+              icon: const Icon(LucideIcons.doorClosed, size: 18),
+              label: const Text('Başvuru alınmayacak, ziyareti kaydet'),
+            ),
+          ),
+        ],
+      ),
+      1 => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (ctrl.nearbyOpen.isNotEmpty) ...[
+            DoaCallout(
+              key: const Key('doa-nearby-open'),
+              icon: LucideIcons.triangleAlert,
+              tone: DgTone.warn,
+              title: 'Bu işletme zaten kayıtlı olabilir',
+              text: _nearbyText(ctrl.nearbyOpen),
+            ),
+            const SizedBox(height: 14),
+          ],
+          _BusinessStep(
+            draft: draft,
+            onChanged: _edit,
+            types: ref.read(doaProvider).businessTypes,
+            serverError: serverError,
+          ),
+        ],
       ),
       2 => _AddressStep(
         draft: draft,
@@ -238,6 +288,26 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
   }
 }
 
+/// Yakındaki açık başvurulu işletmeler → kısa uyarı.
+String _nearbyText(
+  List<({String signName, int? distanceMeters, bool mine})> hits,
+) {
+  final names = hits
+      .take(3)
+      .map(
+        (h) => h.distanceMeters == null
+            ? h.signName
+            : '${h.signName} (${h.distanceMeters} m)',
+      )
+      .join(', ');
+  final mine = hits.any((h) => h.mine);
+  return mine
+      ? 'Yakında senin açık başvurun var: $names. Aynı işletmeyse '
+            'Başvurularım’dan devam et.'
+      : 'Yakında açık başvurusu olan işletme var: $names. Aynı işletmeyse '
+            'yeni kayıt açma; farklıysa devam edebilirsin.';
+}
+
 /// Sunucu uyarı kodu → kısa açıklama (kayıt başarılı, dikkat).
 String _warningText(List<String> codes) => codes
     .map(
@@ -270,7 +340,7 @@ List<String> _missing(DoaDraft d, int step) {
       if (empty(d.district)) 'ilçe',
       if (empty(d.neighborhood)) 'mahalle',
       if (empty(d.line)) 'açık adres',
-      if (d.lat == null || d.lng == null) 'konum',
+      if (!d.hasLocation) 'konum',
     ],
     3 => [
       if (empty(d.firstName)) 'ad',
@@ -470,6 +540,8 @@ class _FirmStep extends StatelessWidget {
             draft.copyWith(
               firmType: DoaFirmType.legal,
               files: _keep(draft, DoaFirmType.legal),
+              // Tüzelde TCKN kabul edilmez (422 DOA_TAX_ID_TYPE_INVALID).
+              taxIdType: DoaTaxIdType.vkn,
             ),
           ),
         ),
@@ -614,6 +686,10 @@ class _BusinessStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final digits = draft.taxId.replaceAll(RegExp(r'\D'), '').length;
+    // Şahıs firması vergi numarası yerine TCKN verebilir; tüzelde yalnız VKN.
+    final canTckn = draft.firmType == DoaFirmType.sole;
+    final tckn = canTckn && draft.taxIdType == DoaTaxIdType.tckn;
+    final taxLength = tckn ? 11 : 10;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -649,21 +725,56 @@ class _BusinessStep extends StatelessWidget {
           error: serverError?.call('legalTitle'),
           onChanged: (v) => onChanged(draft.copyWith(legalName: v)),
         ),
+        if (canTckn) ...[
+          const _Label('Numara türü'),
+          Row(
+            children: [
+              DoaPill(
+                key: const Key('doa-tax-vkn'),
+                label: 'VKN',
+                icon: LucideIcons.fileBadge,
+                selected: !tckn,
+                onTap: () => onChanged(
+                  draft.copyWith(taxIdType: DoaTaxIdType.vkn, taxId: ''),
+                ),
+              ),
+              const SizedBox(width: 8),
+              DoaPill(
+                key: const Key('doa-tax-tckn'),
+                label: 'TC kimlik no',
+                icon: LucideIcons.idCard,
+                selected: tckn,
+                onTap: () => onChanged(
+                  draft.copyWith(taxIdType: DoaTaxIdType.tckn, taxId: ''),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
         DoaField(
-          key: const Key('doa-tax'),
-          label: 'VKN',
+          // Tür değişince alan sıfırlansın diye anahtar türe bağlı.
+          key: Key(tckn ? 'doa-tax-tckn-field' : 'doa-tax'),
+          label: tckn ? 'TC kimlik no' : 'VKN',
           icon: LucideIcons.hash,
           value: draft.taxId,
           keyboard: TextInputType.number,
           formatters: [
             FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(10),
+            LengthLimitingTextInputFormatter(taxLength),
           ],
           ok: draft.taxIdOk,
-          helper: 'Vergi levhasındaki 10 haneli numara · $digits/10',
+          helper: tckn
+              ? 'Şahıs firması sahibinin 11 haneli TC kimlik numarası · '
+                    '$digits/11'
+              : 'Vergi levhasındaki 10 haneli numara · $digits/10',
           error: serverError?.call('taxNumber'),
-          onChanged: (v) =>
-              onChanged(draft.copyWith(taxId: v, taxIdType: DoaTaxIdType.vkn)),
+          onChanged: (v) => onChanged(
+            draft.copyWith(
+              taxId: v,
+              taxIdType: tckn ? DoaTaxIdType.tckn : DoaTaxIdType.vkn,
+            ),
+          ),
         ),
         const _Label('Bu adres'),
         Row(
@@ -775,7 +886,13 @@ class _AddressStep extends StatelessWidget {
                   onTap: () async {
                     final here = await readDeviceLocation();
                     if (here == null) return;
-                    onChanged(draft.copyWith(lat: here.lat, lng: here.lng));
+                    onChanged(
+                      draft.copyWith(
+                        lat: here.lat,
+                        lng: here.lng,
+                        locationSource: 'GPS',
+                      ),
+                    );
                   },
                 ),
               ),
@@ -969,7 +1086,13 @@ void _shift(
   final lat = draft.lat;
   final lng = draft.lng;
   if (lat == null || lng == null) return;
-  onChanged(draft.copyWith(lat: lat + dLat, lng: lng + dLng));
+  onChanged(
+    draft.copyWith(
+      lat: lat + dLat,
+      lng: lng + dLng,
+      locationSource: 'MANUAL_PIN',
+    ),
+  );
 }
 
 class _Nudge extends StatelessWidget {
@@ -2024,6 +2147,124 @@ class _PickField extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Başvurusuz ziyaret: tabela adı, sonuç ve isteğe bağlı not. Kaydedilince
+/// kuryeye gösterilecek mesajla kapanır.
+class _VisitOutcomeSheet extends ConsumerStatefulWidget {
+  const _VisitOutcomeSheet();
+
+  @override
+  ConsumerState<_VisitOutcomeSheet> createState() => _VisitOutcomeSheetState();
+}
+
+class _VisitOutcomeSheetState extends ConsumerState<_VisitOutcomeSheet> {
+  String? _outcome;
+  String _note = '';
+  String? _error;
+
+  Future<void> _save() async {
+    final ctrl = ref.read(doaProvider);
+    final code = _outcome;
+    if (code == null) return;
+    final ok = await ctrl.recordVisit(outcomeCode: code, note: _note);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop(ctrl.notice ?? 'Ziyaret kaydedildi.');
+      ctrl.notice = null;
+      return;
+    }
+    setState(() => _error = ctrl.takeError());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = ref.watch(doaProvider);
+    final draft = ctrl.draft;
+    if (draft == null) return const SizedBox.shrink();
+    final ready = _outcome != null && draft.signName.trim().isNotEmpty;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Ziyareti kaydet', style: Dg.typeH2()),
+              const SizedBox(height: 6),
+              Text(
+                'Başvuru alınmayacaksa yalnız ziyaretin sonucunu kaydet. '
+                'Yetkili, kimlik ya da belge istenmez.',
+                style: Dg.typeCaption(color: Dg.text2),
+              ),
+              const SizedBox(height: 16),
+              DoaField(
+                key: const Key('doa-visit-sign'),
+                label: 'Tabela adı',
+                icon: LucideIcons.signpost,
+                value: draft.signName,
+                maxLength: DoaDraft.signLimit,
+                capitalization: TextCapitalization.words,
+                ok: draft.signName.trim().isNotEmpty,
+                onChanged: (v) => ctrl.edit(draft.copyWith(signName: v)),
+              ),
+              const _Label('Sonuç'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final o in ctrl.visitOutcomes)
+                    DoaPill(
+                      key: Key('doa-outcome-${o.code}'),
+                      label: o.label,
+                      selected: _outcome == o.code,
+                      onTap: () => setState(() => _outcome = o.code),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              DoaField(
+                key: const Key('doa-visit-note'),
+                label: 'Not',
+                icon: LucideIcons.stickyNote,
+                value: _note,
+                maxLength: 1000,
+                optional: true,
+                capitalization: TextCapitalization.sentences,
+                action: TextInputAction.done,
+                onChanged: (v) => setState(() => _note = v),
+              ),
+              if (!draft.hasLocation) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Konum alınamadı; ziyaret konumsuz kaydedilecek.',
+                  style: Dg.typeCaption(color: Dg.text3),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: Dg.typeCaption(color: Dg.bad)),
+              ],
+              const SizedBox(height: 16),
+              DgButton(
+                key: const Key('doa-visit-save'),
+                label: 'Ziyareti Kaydet',
+                icon: LucideIcons.check,
+                busy: ctrl.busy,
+                onPressed: ready ? _save : null,
+              ),
+            ],
           ),
         ),
       ),

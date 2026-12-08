@@ -31,9 +31,30 @@ class DoaShellScreen extends ConsumerStatefulWidget {
   ConsumerState<DoaShellScreen> createState() => _DoaShellScreenState();
 }
 
-class _DoaShellScreenState extends ConsumerState<DoaShellScreen> {
+class _DoaShellScreenState extends ConsumerState<DoaShellScreen>
+    with WidgetsBindingObserver {
   int _index = 0;
   DoaFilter _filter = DoaFilter.all;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Uygulamaya dönünce internetsiz kaydedilmiş ziyaretler gönderilir.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(doaProvider).flushPendingVisits();
+    }
+  }
 
   void _openNew() {
     ref.read(doaProvider).startVisit();
@@ -212,6 +233,19 @@ class DoaHomePage extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 22),
+        if (ctrl.pendingVisitCount > 0) ...[
+          GestureDetector(
+            key: const Key('doa-pending-visits'),
+            onTap: () => ref.read(doaProvider).flushPendingVisits(),
+            child: DoaCallout(
+              icon: LucideIcons.cloudOff,
+              tone: DgTone.warn,
+              title: '${ctrl.pendingVisitCount} ziyaret gönderilmeyi bekliyor',
+              text: 'İnternet gelince kendiliğinden gider. Şimdi denemek için dokun.',
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (action.isNotEmpty) ...[
           DoaSectionLabel(
             'Senden bekleyenler',

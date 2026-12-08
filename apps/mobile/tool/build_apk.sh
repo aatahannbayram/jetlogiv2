@@ -36,7 +36,10 @@ unset PW
 gs=android/app/google-services.json
 fcm() { python3 -I -c "import json,sys;d=json.load(open('$gs'));print(eval(sys.argv[1]))" "$1"; }
 
+# Yalnız gerçek telefon mimarileri (arm, arm64). x86_64 yalnız emülatörde
+# çalışır ve APK'ya ~30 MB ekliyordu; kurye telefonlarının hiçbiri kullanmaz.
 flutter build apk --release --no-tree-shake-icons \
+  --target-platform android-arm,android-arm64 \
   --dart-define=PANEL_API_BASE=https://api-mobile.dijigoo.com/api/public/v1 \
   --dart-define=AGENCY_API_BASE=https://api-mobile.dijigoo.com/api/portal/v1 \
   --dart-define=LEGACY_API=false \

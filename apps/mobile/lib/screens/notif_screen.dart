@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../doa/doa_tracking.dart';
 import '../l10n.dart';
 import '../models.dart';
 import '../motion.dart';
@@ -57,6 +58,15 @@ Future<void> openAppNotification(
   s.markNotificationRead(n.id);
   if (!context.mounted) return;
   final nav = Navigator.of(context);
+  // DOA kararı ya da reddedilen DOA fotoğrafı: DOA gönderisi görev listesinde
+  // yoktur, başvuru takibi açılır (eksik evrak orada).
+  final doaId = n.doaApplicationId;
+  if (doaId != null) {
+    await nav.push(
+      MaterialPageRoute<void>(builder: (_) => DoaTrackingScreen(id: doaId)),
+    );
+    return;
+  }
   switch (notifOpenTarget(n.kind)) {
     case NotifOpenTarget.task:
       final id = n.taskId;

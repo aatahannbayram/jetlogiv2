@@ -1183,6 +1183,7 @@ class PanelApi {
         bool needsAck,
         String? sourceType,
         String? sourceId,
+        String? doaApplicationId,
       })
     >
   >
@@ -1206,8 +1207,23 @@ class PanelApi {
                 (row['announcement'] as Map?)?['acknowledgedAt'] == null,
             sourceType: (row['source'] as Map?)?['type'] as String?,
             sourceId: (row['source'] as Map?)?['id'] as String?,
+            // DOA kararı (1.15.0) ve reddedilen DOA fotoğrafı (1.10.1):
+            // dokununca görev değil DOA başvurusu açılır.
+            doaApplicationId: _doaApplicationId(row),
           ),
     ];
+  }
+
+  static String? _doaApplicationId(Map row) {
+    final payload = row['payload'];
+    final id = payload is Map ? payload['doaApplicationId'] : null;
+    if (id is String && id.isNotEmpty) return id;
+    final source = row['source'];
+    if (source is Map && source['type'] == 'DOA_APPLICATION') {
+      final sid = source['id'];
+      if (sid is String && sid.isNotEmpty) return sid;
+    }
+    return null;
   }
 
   Future<void> markNotificationRead(String id) async {

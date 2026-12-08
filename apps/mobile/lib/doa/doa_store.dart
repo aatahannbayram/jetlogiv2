@@ -14,12 +14,34 @@ class DoaStore {
 
   final bool memoryOnly;
   final List<DoaDraft> drafts = [];
+
+  /// Gönderilemeyen başvurusuz ziyaretler (`POST courier-doa/visits`):
+  /// anahtar ve gövde. İnternet gelince aynı anahtarla gönderilir.
+  final List<({String key, Map<String, Object?> body})> pendingVisits = [];
   bool _loaded = false;
 
   Future<void> load() async {
     if (_loaded) return;
     _loaded = true;
     if (memoryOnly || inWidgetTest || kIsWeb) return;
+    try {
+      final visits = await _visitsFile();
+      if (await visits.exists()) {
+        final raw = jsonDecode(await visits.readAsString());
+        if (raw is List) {
+          pendingVisits
+            ..clear()
+            ..addAll([
+              for (final e in raw.whereType<Map>())
+                if (e['key'] is String && e['body'] is Map)
+                  (
+                    key: e['key'] as String,
+                    body: (e['body'] as Map).cast<String, Object?>(),
+                  ),
+            ]);
+        }
+      }
+    } catch (_) {}
     try {
       final file = await _file();
       if (!await file.exists()) return;
@@ -48,6 +70,35 @@ class DoaStore {
   Future<void> remove(String clientId) async {
     drafts.removeWhere((d) => d.clientId == clientId);
     await _flush();
+  }
+
+  Future<void> addPendingVisit(String key, Map<String, Object?> body) async {
+    pendingVisits
+      ..removeWhere((v) => v.key == key)
+      ..add((key: key, body: body));
+    await _flushVisits();
+  }
+
+  Future<void> removePendingVisit(String key) async {
+    pendingVisits.removeWhere((v) => v.key == key);
+    await _flushVisits();
+  }
+
+  Future<void> _flushVisits() async {
+    if (memoryOnly || inWidgetTest || kIsWeb) return;
+    try {
+      final file = await _visitsFile();
+      await file.writeAsString(
+        jsonEncode([
+          for (final v in pendingVisits) {'key': v.key, 'body': v.body},
+        ]),
+      );
+    } catch (_) {}
+  }
+
+  Future<File> _visitsFile() async {
+    final dir = await getApplicationSupportDirectory();
+    return File('${dir.path}/doa_visits.json');
   }
 
   Future<void> _flush() async {
@@ -91,6 +142,7 @@ Map<String, Object?> _draftToJson(DoaDraft d) => {
   'unit': d.unit,
   'lat': d.lat,
   'lng': d.lng,
+  'locationSource': d.locationSource,
   'firstName': d.firstName,
   'lastName': d.lastName,
   'mobile': d.mobile,
@@ -168,6 +220,7 @@ DoaDraft _draftFromJson(Map<String, Object?> json) {
     unit: json['unit'] as String? ?? '',
     lat: (json['lat'] as num?)?.toDouble(),
     lng: (json['lng'] as num?)?.toDouble(),
+    locationSource: json['locationSource'] as String?,
     firstName: json['firstName'] as String? ?? '',
     lastName: json['lastName'] as String? ?? '',
     mobile: json['mobile'] as String? ?? '',

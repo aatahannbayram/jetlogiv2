@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/vault.dart';
+import '../locate.dart';
 import '../session.dart';
 import 'doa_api.dart';
 import 'doa_live.dart';
@@ -29,6 +31,7 @@ class DoaController extends ChangeNotifier {
   }) : _repo = repository ?? DoaRepository() {
     final types = DoaLive.businessTypes(config);
     if (types.isNotEmpty) businessTypes = types;
+    visitOutcomes = DoaLive.visitOutcomes(config);
     unawaited(refresh());
   }
 
@@ -59,6 +62,10 @@ class DoaController extends ChangeNotifier {
 
   /// Sunucunun uyarıları (kayıt başarılı): ör. unvan vergi levhasıyla uyuşmuyor.
   List<String> warnings = const [];
+
+  /// Yakında açık başvurusu olan kayıtlı işletmeler (uyarı, engel değil).
+  List<({String signName, int? distanceMeters, bool mine})> nearbyOpen =
+      const [];
 
   /// Kontrole gönderimde sunucunun saydığı eksikler (alan / belge kodu).
   List<String> missingFields = const [];
@@ -129,6 +136,7 @@ class DoaController extends ChangeNotifier {
     await _repo.load();
     final l = live;
     if (l != null) {
+      unawaited(flushPendingVisits());
       try {
         _remote = await l.list();
       } on DoaApiException catch (e) {
@@ -158,22 +166,144 @@ class DoaController extends ChangeNotifier {
     }
   }
 
-  void startVisit() {
-    // Sunucu şimdilik yalnız 10 haneli VKN kabul ediyor
-    // (DOA_TCKN_NOT_ACCEPTED_YET); tür seçimi sorulmaz.
-    draft = DoaDraft(
-      lat: 40.986431,
-      lng: 29.025327,
-      taxIdType: DoaTaxIdType.vkn,
+  /// Başvurusuz ziyaret sonuçları (İstemiyor, Kapalı, Yetkili yok).
+  List<DoaOption> visitOutcomes = DoaLive.visitOutcomes(null);
+
+  /// İnternet bekleyen ziyaret sayısı (ana sayfada gösterilir).
+  int get pendingVisitCount => _repo.store.pendingVisits.length;
+
+  /// Sunucu ziyaret saatini en fazla 48 saat geri kabul eder.
+  static const _visitMaxAge = Duration(hours: 47);
+
+  /// Başvuru almadan ziyareti kaydeder. İnternet yoksa ya da sunucu geçici
+  /// hata verirse ziyaret aynı anahtar ve saatle bekletilir; true döner.
+  /// Kuryeye gösterilecek sonuç [notice] içindedir.
+  Future<bool> recordVisit({required String outcomeCode, String? note}) async {
+    final d = draft;
+    if (d == null || d.signName.trim().isEmpty) {
+      lastError = 'Tabela adını yaz.';
+      notifyListeners();
+      return false;
+    }
+    final key = Vault.newUuid();
+    final body = DoaLive.visitBody(
+      d,
+      outcomeCode,
+      visitedAt: DateTime.now().toUtc().toIso8601String(),
+      note: note,
     );
+    final l = live;
+    if (l == null) {
+      // Demo: sunucu yok, kayıt kapanır.
+      await _closeVisit(d, 'Ziyaret kaydedildi.');
+      return true;
+    }
+    busy = true;
+    notifyListeners();
+    try {
+      await l.api.createVisit(body, idempotencyKey: key);
+      await _closeVisit(d, 'Ziyaret kaydedildi.');
+      return true;
+    } on DoaApiException catch (e) {
+      if (e.retryable) {
+        await _repo.store.addPendingVisit(key, body);
+        await _closeVisit(
+          d,
+          'İnternet yok. Ziyaret telefonda kayıtlı, bağlantı gelince gönderilecek.',
+        );
+        return true;
+      }
+      lastError = e.message;
+      return false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _closeVisit(DoaDraft d, String message) async {
+    await _repo.store.remove(d.clientId);
+    draft = null;
+    notice = message;
+  }
+
+  bool _flushing = false;
+
+  /// Bekleyen ziyaretleri aynı anahtarla gönderir. Sunucu aynı anahtar +
+  /// gövdeyi ilk yanıtla döndürdüğü için çift kayıt oluşmaz.
+  Future<void> flushPendingVisits() async {
+    final l = live;
+    if (l == null || _flushing) return;
+    _flushing = true;
+    var dropped = 0;
+    try {
+      for (final v in List.of(_repo.store.pendingVisits)) {
+        final at = DateTime.tryParse('${v.body['visitedAt']}');
+        if (at == null ||
+            DateTime.now().toUtc().difference(at) > _visitMaxAge) {
+          dropped++;
+          await _repo.store.removePendingVisit(v.key);
+          continue;
+        }
+        try {
+          await l.api.createVisit(v.body, idempotencyKey: v.key);
+          await _repo.store.removePendingVisit(v.key);
+        } on DoaApiException catch (e) {
+          if (e.retryable) break; // Hâlâ bağlantı yok: sonra.
+          // Kalıcı ret: tekrar denemek işe yaramaz.
+          await _repo.store.removePendingVisit(v.key);
+        }
+      }
+    } finally {
+      _flushing = false;
+    }
+    if (dropped > 0) {
+      lastError = '$dropped ziyaret 48 saatten eski olduğu için gönderilemedi.';
+    }
+    notifyListeners();
+  }
+
+  /// Testte konum okuyucusu değiştirilir.
+  @visibleForTesting
+  Future<({double lat, double lng, double? accuracy})?> Function() locate =
+      readDeviceLocation;
+
+  void startVisit() {
+    // Konum boş başlar; cihazdan okununca GPS olarak dolar. Eskiden sabit
+    // bir İstanbul koordinatı vardı ve ziyarete GPS diye gidiyordu.
+    draft = DoaDraft(taxIdType: DoaTaxIdType.vkn);
+    unawaited(flushPendingVisits());
     notice = null;
     missingFields = const [];
     warnings = const [];
+    nearbyOpen = const [];
+    _nearbyStamp = '';
     fieldErrorCode = null;
     fieldErrorText = null;
     openApplicationId = null;
     _lookupStamp = '';
     notifyListeners();
+    pendingLocate = _locateFor(draft!.clientId);
+  }
+
+  /// Süren ilk konum okuması. Test bunu bekler.
+  Future<void> pendingLocate = Future<void>.value();
+
+  Future<void> _locateFor(String clientId) async {
+    final here = await locate();
+    final current = draft;
+    if (here == null || current == null || current.clientId != clientId) {
+      return;
+    }
+    // Kurye bu arada pini kendisi koyduysa dokunma.
+    if (current.locationSource != null) return;
+    draft = current.copyWith(
+      lat: here.lat,
+      lng: here.lng,
+      locationSource: 'GPS',
+    );
+    notifyListeners();
+    _scheduleNearby(draft!);
   }
 
   void openDraft(DoaDraft existing) {
@@ -222,6 +352,7 @@ class DoaController extends ChangeNotifier {
     notifyListeners();
     _uploadNew(before, next);
     _scheduleLookup(next);
+    _scheduleNearby(next);
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 300), () {
       unawaited(_repo.store.save(next));
@@ -505,6 +636,75 @@ class DoaController extends ChangeNotifier {
     }
   }
 
+  String _nearbyStamp = '';
+  int _nearbyGen = 0;
+  Timer? _nearbyTimer;
+
+  /// Süren yakın işletme sorgusu. Test bunu bekler.
+  Future<void> pendingNearby = Future<void>.value();
+
+  /// Ziyaret açılmadan önce, konum ve tabela adı varken: aynı işletme
+  /// kayıtlı mı (`locations/nearby`). Sonuç yalnız uyarıdır; kurye
+  /// "farklı işletme" diyerek devam edebilir.
+  void _scheduleNearby(DoaDraft next) {
+    final l = live;
+    if (l == null || next.remoteId != null || !next.hasLocation) return;
+    final sign = next.signName.trim();
+    if (sign.length < 3) return;
+    final tax = next.taxId.replaceAll(RegExp(r'\D'), '');
+    final taxOk = tax.length == 10 || tax.length == 11;
+    final stamp =
+        '${next.lat!.toStringAsFixed(4)}|${next.lng!.toStringAsFixed(4)}|'
+        '${sign.toLowerCase()}|${taxOk ? tax : ''}';
+    if (stamp == _nearbyStamp) return;
+    _nearbyTimer?.cancel();
+    _nearbyTimer = Timer(const Duration(milliseconds: 600), () {
+      _nearbyStamp = stamp;
+      final gen = ++_nearbyGen;
+      pendingNearby = _runNearby(
+        l,
+        next.clientId,
+        gen,
+        lat: next.lat!,
+        lng: next.lng!,
+        sign: sign,
+        tax: taxOk ? tax : null,
+      );
+    });
+  }
+
+  Future<void> _runNearby(
+    DoaLive l,
+    String clientId,
+    int gen, {
+    required double lat,
+    required double lng,
+    required String sign,
+    String? tax,
+  }) async {
+    try {
+      final items = await l.api.nearby(
+        latitude: lat,
+        longitude: lng,
+        signName: sign,
+        taxNumber: tax,
+      );
+      if (gen != _nearbyGen || draft?.clientId != clientId) return;
+      nearbyOpen = [
+        for (final i in items)
+          if (i['hasOpenApplication'] == true)
+            (
+              signName: '${i['signName'] ?? ''}',
+              distanceMeters: (i['distanceMeters'] as num?)?.toInt(),
+              mine: i['myApplicationId'] is String,
+            ),
+      ];
+      notifyListeners();
+    } catch (_) {
+      // Uyarı ucu; hata akışı durdurmaz.
+    }
+  }
+
   /// Süren vergi sorgusu. Test bunu bekler.
   Future<void> pendingLookup = Future<void>.value();
 
@@ -512,7 +712,8 @@ class DoaController extends ChangeNotifier {
     final l = live;
     if (l == null) return;
     final tax = next.taxId.replaceAll(RegExp(r'\D'), '');
-    if (tax.length != 10) return;
+    final tckn = next.taxIdType == DoaTaxIdType.tckn;
+    if (tax.length != (tckn ? 11 : 10)) return;
     final point = switch (next.siteKind) {
       DoaSiteKind.branch => 'BRANCH',
       DoaSiteKind.headquarters => 'HEAD_OFFICE',
@@ -521,17 +722,26 @@ class DoaController extends ChangeNotifier {
     final branch = next.siteKind == DoaSiteKind.branch
         ? next.branchName.trim()
         : '';
-    final stamp = '$tax|$point|$branch';
+    final stamp = '$tax|${tckn ? 'tckn' : 'vkn'}|$point|$branch';
     if (stamp == _lookupStamp) return;
     _lookupStamp = stamp;
     final gen = ++_lookupGen;
     final clientId = next.clientId;
-    pendingLookup = _runLookup(l, tax, point, branch, gen, clientId);
+    pendingLookup = _runLookup(
+      l,
+      tax,
+      tckn ? 'tckn' : 'vkn',
+      point,
+      branch,
+      gen,
+      clientId,
+    );
   }
 
   Future<void> _runLookup(
     DoaLive l,
     String tax,
+    String taxType,
     String point,
     String branch,
     int gen,
@@ -540,6 +750,7 @@ class DoaController extends ChangeNotifier {
     try {
       final hit = await l.api.lookupApplication(
         taxNumber: tax,
+        taxNumberType: taxType,
         pointTypeCode: point.isEmpty ? null : point,
         branchName: branch.isEmpty ? null : branch,
       );
@@ -605,6 +816,7 @@ class DoaController extends ChangeNotifier {
   @override
   void dispose() {
     _saveTimer?.cancel();
+    _nearbyTimer?.cancel();
     super.dispose();
   }
 }

@@ -144,6 +144,7 @@ class DoaDraft {
     this.unit = '',
     this.lat,
     this.lng,
+    this.locationSource,
     this.firstName = '',
     this.lastName = '',
     this.mobile = '',
@@ -195,6 +196,10 @@ class DoaDraft {
   final String unit;
   final double? lat;
   final double? lng;
+
+  /// Konumun kaynağı: `GPS` (cihazdan okundu) ya da `MANUAL_PIN` (pin elle
+  /// kaydırıldı). Konum yoksa null; sunucuya uydurma koordinat gitmez.
+  final String? locationSource;
   final String firstName;
   final String lastName;
   final String mobile;
@@ -341,6 +346,7 @@ class DoaDraft {
     String? unit,
     double? lat,
     double? lng,
+    String? locationSource,
     String? firstName,
     String? lastName,
     String? mobile,
@@ -391,6 +397,7 @@ class DoaDraft {
       unit: unit ?? this.unit,
       lat: lat ?? this.lat,
       lng: lng ?? this.lng,
+      locationSource: locationSource ?? this.locationSource,
       firstName: firstName ?? this.firstName,
       lastName: lastName ?? this.lastName,
       mobile: mobile ?? this.mobile,
@@ -459,8 +466,10 @@ class DoaDraft {
       district.trim().isNotEmpty &&
       neighborhood.trim().isNotEmpty &&
       line.trim().isNotEmpty &&
-      lat != null &&
-      lng != null;
+      hasLocation;
+
+  /// Kaynağı bilinen konum. Eski taslaklardaki sabit nokta sayılmaz.
+  bool get hasLocation => lat != null && lng != null && locationSource != null;
 
   bool get contactOk =>
       firstName.trim().isNotEmpty &&

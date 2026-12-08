@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../api/panel_client.dart';
 import '../api/panel_models.dart';
 import '../l10n.dart';
+import '../local_image.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../ui/ui.dart';
@@ -403,7 +404,7 @@ class TaskEvidenceScreen extends ConsumerStatefulWidget {
 }
 
 class _TaskEvidenceScreenState extends ConsumerState<TaskEvidenceScreen> {
-  final _files = <String, Future<List<int>>>{};
+  final _files = <String, Future<Uint8List>>{};
   final _list = GlobalKey<_LoadedState<List<Map<String, dynamic>>>>();
 
   Future<void> _delete(String id) async {
@@ -443,15 +444,17 @@ class _TaskEvidenceScreenState extends ConsumerState<TaskEvidenceScreen> {
                         borderRadius: BorderRadius.circular(Dg.radius),
                         child: AspectRatio(
                           aspectRatio: 4 / 3,
-                          child: FutureBuilder<List<int>>(
+                          child: FutureBuilder<Uint8List>(
                             future: _files.putIfAbsent(
                               '${e['id']}',
-                              () => panel
-                                  .fetchTaskEvidenceFile(
-                                    widget.taskId,
-                                    '${e['id']}',
-                                  )
-                                  .catchError((_) => const <int>[]),
+                              () => asBytes(
+                                panel
+                                    .fetchTaskEvidenceFile(
+                                      widget.taskId,
+                                      '${e['id']}',
+                                    )
+                                    .catchError((_) => const <int>[]),
+                              ),
                             ),
                             builder: (context, snap) {
                               final bytes = snap.data;
@@ -472,11 +475,7 @@ class _TaskEvidenceScreenState extends ConsumerState<TaskEvidenceScreen> {
                                   ),
                                 );
                               }
-                              return Image.memory(
-                                Uint8List.fromList(bytes),
-                                fit: BoxFit.cover,
-                                gaplessPlayback: true,
-                              );
+                              return memoryImage(bytes, fit: BoxFit.cover);
                             },
                           ),
                         ),

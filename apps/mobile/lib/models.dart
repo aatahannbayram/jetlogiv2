@@ -433,6 +433,7 @@ class AppNotification {
     this.taskId,
     this.announcementId,
     this.needsAck = false,
+    this.doaApplicationId,
   });
 
   final String id;
@@ -448,6 +449,10 @@ class AppNotification {
   /// Duyuruysa kimliği; [needsAck] ise kurye "okudum, anladım" demeli.
   final String? announcementId;
   final bool needsAck;
+
+  /// DOA başvurusu kararı ya da reddedilen DOA fotoğrafı: dokununca
+  /// başvuru takibi (düzeltme istendiyse eksik evrak) açılır.
+  final String? doaApplicationId;
 }
 
 class DepotOption {

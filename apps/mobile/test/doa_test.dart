@@ -37,6 +37,7 @@ void main() {
       line: 'Moda Cad. No:25',
       lat: 40.98,
       lng: 29.02,
+      locationSource: 'GPS',
       firstName: 'Mehmet',
       lastName: 'Yılmaz',
       mobile: '05321234567',
@@ -186,6 +187,43 @@ void main() {
     expect(find.text('Tara'), findsNothing);
   });
 
+  testWidgets('başvuru alınmayan ziyaret sonuçla kaydedilir', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ctrl = DoaController(
+      repository: DoaRepository(store: DoaStore(memoryOnly: true)),
+    )..locate = () async => (lat: 40.98, lng: 29.02, accuracy: 5.0);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionProvider.overrideWith((ref) => SessionController()),
+          doaProvider.overrideWith((ref) => ctrl),
+        ],
+        child: const MaterialApp(home: DoaShellScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('doa-new-visit')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('doa-visit-only')));
+    await tester.tap(find.byKey(const Key('doa-visit-only')));
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('doa-visit-save'));
+    expect(tester.widget<DgButton>(save).onPressed, isNull);
+    await _fill(tester, 'Tabela adı', 'Kapalı Büfe');
+    await tester.tap(find.byKey(const Key('doa-outcome-CLOSED')));
+    await tester.pump();
+    expect(tester.widget<DgButton>(save).onPressed, isNotNull);
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('doa-visit-save')), findsNothing);
+    expect(find.text('Ziyaret kaydedildi.'), findsOneWidget);
+    expect(ctrl.draft, isNull);
+  });
+
   testWidgets(
     'şahıs sihirbazı gönderir, takip dört grubu ve iade numarasını gösterir',
     (tester) async {
@@ -195,7 +233,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final ctrl = DoaController(
         repository: DoaRepository(store: DoaStore(memoryOnly: true)),
-      );
+      )..locate = () async => (lat: 40.98, lng: 29.02, accuracy: 5.0);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [

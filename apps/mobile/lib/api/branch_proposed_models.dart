@@ -218,6 +218,39 @@ class CourierDevice {
   );
 }
 
+/// Aynı donanım kimliği son [windowDays] günde başka kurye hesabında da
+/// görüldü: bir telefondan birden çok hesaba giriliyor (branch 1.9.0).
+class SharedDevice {
+  const SharedDevice({
+    this.otherCourierCount = 0,
+    this.windowDays = 30,
+    this.lastSeenAt,
+    this.sameAgencyCouriers = const [],
+  });
+
+  final int otherCourierCount;
+  final int windowDays;
+  final DateTime? lastSeenAt;
+
+  /// Yalnız bu şubeye bağlı diğer hesaplar (başka acentenin adı dönmez).
+  final List<({String courierId, String courierCode, String fullName})>
+  sameAgencyCouriers;
+
+  factory SharedDevice.fromJson(Map<String, dynamic> j) => SharedDevice(
+    otherCourierCount: (j['otherCourierCount'] as num?)?.toInt() ?? 0,
+    windowDays: (j['windowDays'] as num?)?.toInt() ?? 30,
+    lastSeenAt: _date(j, 'lastSeenAt'),
+    sameAgencyCouriers: [
+      for (final c in _list(j['sameAgencyCouriers']))
+        (
+          courierId: _str(c, 'courierId'),
+          courierCode: _str(c, 'courierCode'),
+          fullName: _str(c, 'fullName'),
+        ),
+    ],
+  );
+}
+
 class CourierProfile {
   const CourierProfile({
     required this.courierId,
@@ -225,6 +258,7 @@ class CourierProfile {
     this.vehicleType = '',
     this.vehicleModel = '',
     this.device,
+    this.sharedDevice,
   });
 
   final String courierId;
@@ -235,8 +269,12 @@ class CourierProfile {
   /// Kurye hiç giriş yapmadıysa null.
   final CourierDevice? device;
 
+  /// Aynı telefon başka kurye hesabında da kullanıldıysa dolu.
+  final SharedDevice? sharedDevice;
+
   factory CourierProfile.fromJson(Map<String, dynamic> j) {
     final device = j['device'];
+    final shared = j['sharedDevice'];
     return CourierProfile(
       courierId: _str(j, 'courierId'),
       plate: _str(j, 'plate'),
@@ -244,6 +282,9 @@ class CourierProfile {
       vehicleModel: _str(j, 'vehicleModel'),
       device: device is Map
           ? CourierDevice.fromJson(Map<String, dynamic>.from(device))
+          : null,
+      sharedDevice: shared is Map
+          ? SharedDevice.fromJson(Map<String, dynamic>.from(shared))
           : null,
     );
   }

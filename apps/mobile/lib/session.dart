@@ -1383,7 +1383,8 @@ class SessionController extends ChangeNotifier {
             announcementId: item.announcementId,
             needsAck: item.needsAck,
             createdAt: item.createdAt ?? DateTime.now(),
-            taskId: taskId,
+            taskId: item.doaApplicationId == null ? taskId : null,
+            doaApplicationId: item.doaApplicationId,
             icon: look.icon,
             // Uyarı seviyesindeki bildirim türünden bağımsız kırmızı görünür.
             tint: urgent ? Dg.hiBg : look.tint,
@@ -1407,6 +1408,7 @@ class SessionController extends ChangeNotifier {
     'LEAVE_REVIEWED' || 'LEAVE' => 'İzin',
     'TRAINING' => 'Eğitim',
     'SLA' => 'Gecikme uyarısı',
+    'DOA_APPLICATION_UPDATED' => 'DOA başvurusu',
     _ => 'Bildirim',
   };
 

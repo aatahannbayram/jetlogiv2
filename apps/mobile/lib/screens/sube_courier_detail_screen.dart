@@ -725,8 +725,13 @@ class _DeviceTab extends StatelessWidget {
     if (d == null) {
       return DgPanel(child: Text(l.deviceNone, style: Dg.typeCaption()));
     }
+    final shared = profile?.sharedDevice;
     return Column(
       children: [
+        if (shared != null) ...[
+          _SharedDeviceWarning(shared: shared),
+          const SizedBox(height: 12),
+        ],
         DgPanel(
           child: Column(
             children: [
@@ -771,6 +776,56 @@ class _DeviceTab extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Aynı telefon son 30 günde başka kurye hesabında da kullanıldı.
+class _SharedDeviceWarning extends StatelessWidget {
+  const _SharedDeviceWarning({required this.shared});
+
+  final SharedDevice shared;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = [
+      for (final c in shared.sameAgencyCouriers)
+        c.fullName.isNotEmpty ? c.fullName : c.courierCode,
+    ].where((n) => n.isNotEmpty).join(', ');
+    final count = shared.otherCourierCount;
+    final text = StringBuffer(
+      'Bu telefon son ${shared.windowDays} günde $count başka kurye '
+      'hesabında da kullanıldı.',
+    );
+    if (names.isNotEmpty) text.write(' Şubendeki hesaplar: $names.');
+    if (shared.lastSeenAt != null) {
+      text.write(
+        ' Diğer hesapta son görülme: ${_date(shared.lastSeenAt!)} '
+        '${subeClock(shared.lastSeenAt!)}.',
+      );
+    }
+    return DgPanel(
+      key: const Key('sube-shared-device'),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(LucideIcons.triangleAlert, size: 20, color: Dg.warn),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Aynı telefon başka hesapta',
+                  style: Dg.ui(size: 15, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(text.toString(), style: Dg.typeCaption()),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

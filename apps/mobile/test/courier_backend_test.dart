@@ -141,6 +141,27 @@ typedef _Call = ({
                 'body': 'JD-9 gecikiyor',
                 'read': true,
               },
+              {
+                'id': 'n3',
+                'category': 'DOA_APPLICATION_UPDATED',
+                'severity': 'WARNING',
+                'body': 'Eksik evrak istendi.',
+                'read': false,
+                'source': {'type': 'DOA_APPLICATION', 'id': 'doa-app-1'},
+                'payload': {
+                  'doaApplicationId': 'doa-app-1',
+                  'action': 'requestCorrection',
+                },
+              },
+              {
+                'id': 'n4',
+                'category': 'EVIDENCE_REJECTED',
+                'severity': 'WARNING',
+                'body': 'Tabela fotoğrafı okunmuyor.',
+                'read': false,
+                'source': {'type': 'SHIPMENT', 'id': 'ship-doa'},
+                'payload': {'doaApplicationId': 'doa-app-2'},
+              },
             ],
           };
         } else if (options.path == '/courier-trainings/tr1') {
@@ -469,6 +490,12 @@ void main() {
     expect(s.isNotifRead('srv-n2'), isTrue);
     expect(s.isNotifRead('srv-n1'), isFalse);
     expect(s.notificationById('srv-n1')?.title, 'Duyuru');
+    final doa = s.notificationById('srv-n3');
+    expect(doa?.doaApplicationId, 'doa-app-1');
+    expect(doa?.title, 'DOA başvurusu');
+    final photo = s.notificationById('srv-n4');
+    expect(photo?.doaApplicationId, 'doa-app-2');
+    expect(photo?.taskId, isNull);
 
     s.markNotificationRead('srv-n1');
     await _settle();

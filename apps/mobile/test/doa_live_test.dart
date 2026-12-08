@@ -271,6 +271,7 @@ DoaDraft _filled() => DoaDraft(
   door: '4',
   lat: 40.98,
   lng: 29.02,
+  locationSource: 'GPS',
   firstName: 'Ali',
   lastName: 'Demir',
   mobile: '+90 532 000 11 22',
@@ -381,7 +382,7 @@ void main() {
     expect(e.fieldCode, 'signName');
     expect(
       DoaApiException('DOA_OPEN_APPLICATION_EXISTS', isMine: false).message,
-      'Vergi numarasını ve merkez/şube seçimini kontrol et.',
+      contains('merkez/şube seçimini kontrol et'),
     );
   });
 
@@ -519,7 +520,14 @@ void main() {
     expect(address['districtId'], 421);
     expect(address['neighborhoodId'], 9001);
     expect(address['addressLine'], 'Moda Cad. No:4');
-    expect(address['locationSourceCode'], 'MANUAL_PIN');
+    expect(address['locationSourceCode'], 'GPS');
+    final moved =
+        DoaLive.patchBody(
+              d.copyWith(locationSource: 'MANUAL_PIN'),
+              2,
+            )['location']
+            as Map;
+    expect(moved['locationSourceCode'], 'MANUAL_PIN');
     final contact = DoaLive.patchBody(d, 3)['contact'] as Map;
     expect(contact['phone'], '05320001122');
     expect(doaPhone('0532 000 11 22'), '05320001122');
@@ -595,5 +603,194 @@ void main() {
         isA<DoaApiException>().having((e) => e.notEnabled, 'yetki', isTrue),
       ),
     );
+  });
+
+  test('kaynağı belli olmayan konum ziyarete ve adrese gitmez', () {
+    final fake = DoaDraft(
+      signName: 'Eski Taslak',
+      lat: 40.986431,
+      lng: 29.025327,
+    );
+    final visit = DoaLive.visitBody(
+      fake,
+      'APPLICATION',
+      visitedAt: '2026-12-08T09:00:00.000Z',
+    );
+    expect(visit.containsKey('latitude'), isFalse);
+    expect(
+      (visit['location'] as Map).containsKey('locationSourceCode'),
+      isFalse,
+    );
+    final address = DoaLive.patchBody(fake, 2)['location'] as Map;
+    expect(address.containsKey('latitude'), isFalse);
+    expect(fake.hasLocation, isFalse);
+  });
+
+  test('yeni ziyaret sabit koordinatla başlamaz, GPS okununca dolar', () async {
+    final ctrl = DoaController(
+      repository: DoaRepository(store: DoaStore(memoryOnly: true)),
+    )..locate = () async => (lat: 41.01, lng: 28.97, accuracy: 8.0);
+    ctrl.startVisit();
+    expect(ctrl.draft!.lat, isNull);
+    await ctrl.pendingLocate;
+    expect(ctrl.draft!.lat, 41.01);
+    expect(ctrl.draft!.locationSource, 'GPS');
+    ctrl.dispose();
+  });
+
+  test('lookup sözleşme yanıtı: başkasının açık başvurusu uyarı verir', () {
+    final other = openApplicationFrom({
+      'hasOpenApplication': true,
+      'myApplicationId': null,
+    });
+    expect(other, isNotNull);
+    expect(other!.isMine, isFalse);
+    expect(other.applicationId, isNull);
+    expect(other.message, contains('başka bir kuryenin'));
+    final mine = openApplicationFrom({
+      'hasOpenApplication': true,
+      'myApplicationId': 'app-7',
+    });
+    expect(mine!.isMine, isTrue);
+    expect(mine.applicationId, 'app-7');
+    expect(
+      openApplicationFrom({
+        'hasOpenApplication': false,
+        'myApplicationId': null,
+      }),
+      isNull,
+    );
+  });
+
+  test('TCKN türü PATCH gövdesinde ve sunucudan okunur', () {
+    final d = _filled().copyWith(
+      taxIdType: DoaTaxIdType.tckn,
+      taxId: '12345678901',
+    );
+    final company = DoaLive.patchBody(d, 1)['company'] as Map;
+    expect(company['taxNumberType'], 'tckn');
+    expect(company['taxNumber'], '12345678901');
+    final app = doaFromServer({
+      'id': 'a',
+      'applicationNumber': 'DOA-2612-000001',
+      'referenceNumber': 'HRK-2612-000421',
+      'barcodePayload': 'HRK-2612-000421',
+      'status': {'code': 'DIGITAL_CONTROL'},
+      'company': {'taxNumber': '123******01', 'taxNumberType': 'tckn'},
+      'location': {'signName': 'X', 'latitude': 41.0, 'longitude': 29.0},
+    });
+    expect(app.number, 'HRK-2612-000421');
+    expect(app.barcode, 'HRK-2612-000421');
+    expect(app.form.taxIdType, DoaTaxIdType.tckn);
+    expect(app.form.locationSource, 'GPS');
+  });
+
+  test('başvurusuz ziyaret sonucu tek POST ile kaydedilir', () async {
+    final server = _Server();
+    final ctrl = DoaController(
+      repository: DoaRepository(store: DoaStore(memoryOnly: true)),
+      live: DoaLive(DoaApi(server.dio())),
+    )..locate = () async => (lat: 41.0, lng: 29.0, accuracy: 6.0);
+    await ctrl.refresh();
+    ctrl.startVisit();
+    await ctrl.pendingLocate;
+    ctrl.edit(ctrl.draft!.copyWith(signName: 'Kapalı Büfe'));
+    final ok = await ctrl.recordVisit(
+      outcomeCode: 'CLOSED',
+      note: 'Kepenk kapalı',
+    );
+    expect(ok, isTrue);
+    expect(ctrl.draft, isNull);
+    final visits = server.calls
+        .where((c) => c.method == 'POST' && c.path.endsWith('/visits'))
+        .toList();
+    expect(visits, hasLength(1));
+    final body = visits.single.data as Map;
+    expect(body['outcomeCode'], 'CLOSED');
+    expect(body['note'], 'Kepenk kapalı');
+    expect(body['latitude'], 41.0);
+    expect((body['location'] as Map)['locationSourceCode'], 'GPS');
+    expect(
+      server.calls.where(
+        (c) =>
+            c.method == 'POST' && c.path.endsWith('/courier-doa/applications'),
+      ),
+      isEmpty,
+    );
+    ctrl.dispose();
+  });
+
+  test(
+    'internet yokken ziyaret bekler, aynı anahtar ve saatle gider',
+    () async {
+      final server = _Server()..visitFailRemaining = 1;
+      final store = DoaStore(memoryOnly: true);
+      final ctrl = DoaController(
+        repository: DoaRepository(store: store),
+        live: DoaLive(DoaApi(server.dio())),
+      );
+      await ctrl.refresh();
+      ctrl.startVisit();
+      ctrl.edit(ctrl.draft!.copyWith(signName: 'Yetkilisiz Kafe'));
+      final ok = await ctrl.recordVisit(outcomeCode: 'CONTACT_ABSENT');
+      expect(ok, isTrue);
+      expect(ctrl.pendingVisitCount, 1);
+      expect(ctrl.notice, contains('bağlantı gelince'));
+      await ctrl.flushPendingVisits();
+      expect(ctrl.pendingVisitCount, 0);
+      final visits = server.calls
+          .where((c) => c.method == 'POST' && c.path.endsWith('/visits'))
+          .toList();
+      expect(visits, hasLength(2));
+      expect(
+        visits[0].headers['Idempotency-Key'],
+        visits[1].headers['Idempotency-Key'],
+      );
+      expect(
+        (visits[0].data as Map)['visitedAt'],
+        (visits[1].data as Map)['visitedAt'],
+      );
+      ctrl.dispose();
+    },
+  );
+
+  test('48 saatten eski bekleyen ziyaret gönderilmez', () async {
+    final server = _Server();
+    final store = DoaStore(memoryOnly: true);
+    await store.addPendingVisit('k-old', {
+      'location': {'signName': 'Eski'},
+      'outcomeCode': 'CLOSED',
+      'visitedAt': DateTime.now()
+          .toUtc()
+          .subtract(const Duration(hours: 50))
+          .toIso8601String(),
+    });
+    final ctrl = DoaController(
+      repository: DoaRepository(store: store),
+      live: DoaLive(DoaApi(server.dio())),
+    );
+    await ctrl.refresh();
+    await ctrl.flushPendingVisits();
+    expect(store.pendingVisits, isEmpty);
+    expect(server.calls.where((c) => c.path.endsWith('/visits')), isEmpty);
+    expect(ctrl.takeError(), contains('48 saat'));
+    ctrl.dispose();
+  });
+
+  test('ziyaret sonuçları katalogdan, yoksa varsayılan', () {
+    expect(DoaLive.visitOutcomes(null).map((o) => o.code), [
+      'NOT_INTERESTED',
+      'CLOSED',
+      'CONTACT_ABSENT',
+    ]);
+    final fromConfig = DoaLive.visitOutcomes({
+      'options': {
+        'visitOutcome': [
+          {'code': 'APPLICATION', 'label': 'Başvuru alınacak'},
+          {'code': 'CLOSED', 'label': 'Kapalı'},
+        ],
+      },
+    });
+    expect(fromConfig.map((o) => o.code), ['CLOSED']);
   });
 }

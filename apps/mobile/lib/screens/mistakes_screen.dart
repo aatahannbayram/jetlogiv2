@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../api/panel_models.dart';
+import '../doa/doa_tracking.dart';
 import '../l10n.dart';
+import '../local_image.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -106,7 +108,7 @@ class MistakesScreen extends ConsumerStatefulWidget {
 }
 
 class _MistakesScreenState extends ConsumerState<MistakesScreen> {
-  final _files = <String, Future<List<int>>>{};
+  final _files = <String, Future<Uint8List>>{};
 
   @override
   void initState() {
@@ -168,7 +170,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                     date: _date(m.capturedAt),
                     file: _files.putIfAbsent(
                       m.evidenceId,
-                      () => s.photoMistakeFile(m.evidenceId),
+                      () => asBytes(s.photoMistakeFile(m.evidenceId)),
                     ),
                     onAck: () => ref
                         .read(sessionProvider)
@@ -193,7 +195,7 @@ class _MistakeCard extends StatelessWidget {
 
   final PhotoMistakeDto mistake;
   final String date;
-  final Future<List<int>> file;
+  final Future<Uint8List> file;
   final VoidCallback onAck;
 
   @override
@@ -211,7 +213,7 @@ class _MistakeCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(Dg.radius),
             child: AspectRatio(
               aspectRatio: 4 / 3,
-              child: FutureBuilder<List<int>>(
+              child: FutureBuilder<Uint8List>(
                 future: file,
                 builder: (context, snap) {
                   final bytes = snap.data;
@@ -227,11 +229,7 @@ class _MistakeCard extends StatelessWidget {
                       ),
                     );
                   }
-                  return Image.memory(
-                    Uint8List.fromList(bytes),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  );
+                  return memoryImage(bytes, fit: BoxFit.cover);
                 },
               ),
             ),
@@ -262,6 +260,19 @@ class _MistakeCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
+          if (m.doaApplicationId != null) ...[
+            DgButton(
+              label: 'DOA başvurusunu aç',
+              icon: LucideIcons.fileText,
+              tone: DgButtonTone.secondary,
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DoaTrackingScreen(id: m.doaApplicationId!),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (acked)
             Row(
               children: [

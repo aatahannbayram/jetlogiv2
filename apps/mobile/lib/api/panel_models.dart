@@ -396,6 +396,7 @@ class PhotoMistakeDto {
     this.reason,
     this.capturedAt,
     this.acknowledgedAt,
+    this.doaApplicationId,
   });
 
   factory PhotoMistakeDto.fromJson(Map<String, dynamic> j) => PhotoMistakeDto(
@@ -407,6 +408,7 @@ class PhotoMistakeDto {
     reason: j['reason'] as String?,
     capturedAt: DateTime.tryParse(j['capturedAt'] as String? ?? ''),
     acknowledgedAt: DateTime.tryParse(j['acknowledgedAt'] as String? ?? ''),
+    doaApplicationId: j['doaApplicationId'] as String?,
   );
 
   final String evidenceId;
@@ -421,6 +423,10 @@ class PhotoMistakeDto {
   final DateTime? capturedAt;
   final DateTime? acknowledgedAt;
 
+  /// DOA fotoğrafıysa başvuru kimliği (1.10.1): yeniden çekim DOA eksik
+  /// evrak ekranından yapılır, görev listesinde değil.
+  final String? doaApplicationId;
+
   PhotoMistakeDto acknowledged(DateTime at) => PhotoMistakeDto(
     evidenceId: evidenceId,
     shipmentNumber: shipmentNumber,
@@ -430,6 +436,7 @@ class PhotoMistakeDto {
     reason: reason,
     capturedAt: capturedAt,
     acknowledgedAt: acknowledgedAt ?? at,
+    doaApplicationId: doaApplicationId,
   );
 }
 

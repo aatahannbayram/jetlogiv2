@@ -1,6 +1,5 @@
 import 'package:cross_file/cross_file.dart';
 
-import '../data/vault.dart';
 import 'doa_api.dart';
 import 'doa_models.dart';
 
@@ -86,7 +85,9 @@ DoaApplication doaFromServer(
     businessTypeCode: loc['businessTypeCode'] as String?,
     signName: '${loc['signName'] ?? a['signName'] ?? ''}',
     legalName: '${company['legalTitle'] ?? ''}',
-    taxIdType: DoaTaxIdType.vkn,
+    taxIdType: company['taxNumberType'] == 'tckn'
+        ? DoaTaxIdType.tckn
+        : DoaTaxIdType.vkn,
     taxId: '${company['taxNumber'] ?? ''}',
     siteKind: point == 'BRANCH'
         ? DoaSiteKind.branch
@@ -103,6 +104,9 @@ DoaApplication doaFromServer(
     line: '${loc['addressLine'] ?? ''}',
     lat: (loc['latitude'] as num?)?.toDouble(),
     lng: (loc['longitude'] as num?)?.toDouble(),
+    locationSource: loc['latitude'] == null
+        ? null
+        : (loc['locationSourceCode'] as String?) ?? 'GPS',
     firstName: '${contact['firstName'] ?? ''}',
     lastName: '${contact['lastName'] ?? ''}',
     mobile: '${contact['phone'] ?? ''}',
@@ -123,7 +127,9 @@ DoaApplication doaFromServer(
   return DoaApplication(
     id: '${a['id']}',
     clientId: '${a['id']}',
-    number: '${a['applicationNumber'] ?? ''}',
+    // Ekranda işlem no (referenceNumber); taslakta henüz yok, iç no kullanılır.
+    number: '${a['referenceNumber'] ?? a['applicationNumber'] ?? ''}',
+    barcodePayload: a['barcodePayload'] as String?,
     status: doaStatusFromCode(status['code'] as String?),
     statusText: (a['statusLabel'] ?? status['label']) as String?,
     form: form,
@@ -168,6 +174,25 @@ class DoaLive {
       (code: '${row['code']}', label: '${row['label'] ?? row['code']}'),
   ];
 
+  /// Başvurusuz ziyaret sonuçları (`config.options.visitOutcome`, APPLICATION
+  /// hariç). Katalog yoksa sözleşmedeki varsayılanlar.
+  static List<DoaOption> visitOutcomes(Map<String, dynamic>? config) {
+    final options = config?['options'];
+    final rows = options is Map ? DoaApi.maps(options['visitOutcome']) : null;
+    final list = [
+      for (final row in rows ?? const <Map<String, dynamic>>[])
+        if (row['code'] != 'APPLICATION')
+          (code: '${row['code']}', label: '${row['label'] ?? row['code']}'),
+    ];
+    return list.isNotEmpty
+        ? list
+        : const [
+            (code: 'NOT_INTERESTED', label: 'İstemiyor'),
+            (code: 'CLOSED', label: 'Kapalı'),
+            (code: 'CONTACT_ABSENT', label: 'Yetkili yok'),
+          ];
+  }
+
   /// Başvurularım + açık düzeltmeler (düzeltme gerekçeleri listede görünsün).
   Future<List<DoaApplication>> list() async {
     final page = await api.applications();
@@ -197,26 +222,10 @@ class DoaLive {
     if (d.remoteId != null && d.shipmentId != null) return d;
     final draft = d.keyedForVisit();
     try {
-      final visit = await api.createVisit({
-        'location': {
-          'signName': draft.signName.trim(),
-          if (draft.businessTypeCode != null)
-            'businessTypeCode': draft.businessTypeCode,
-          if (draft.siteKind != null)
-            'pointTypeCode': draft.siteKind == DoaSiteKind.branch
-                ? 'BRANCH'
-                : 'HEAD_OFFICE',
-          if (draft.siteKind == DoaSiteKind.branch &&
-              draft.branchName.trim().isNotEmpty)
-            'branchName': draft.branchName.trim(),
-          if (draft.lat != null && draft.lng != null)
-            'locationSourceCode': 'GPS',
-        },
-        'outcomeCode': 'APPLICATION',
-        'visitedAt': draft.visitedAtIso,
-        'latitude': ?draft.lat,
-        'longitude': ?draft.lng,
-      }, idempotencyKey: draft.visitKey!);
+      final visit = await api.createVisit(
+        visitBody(draft, 'APPLICATION', visitedAt: draft.visitedAtIso!),
+        idempotencyKey: draft.visitKey!,
+      );
       final withApp = draft.keyedForApplication();
       try {
         final app = await api.createApplication(
@@ -236,6 +245,36 @@ class DoaLive {
     }
   }
 
+  /// `POST courier-doa/visits` gövdesi (çevrimdışı `DOA_VISIT` ile aynı).
+  /// Koordinat yalnız kaynağı biliniyorsa gider: `GPS` ya da `MANUAL_PIN`.
+  /// Kaynağı olmayan koordinat (eski taslaklardaki sabit nokta) gönderilmez.
+  static Map<String, Object?> visitBody(
+    DoaDraft d,
+    String outcomeCode, {
+    required String visitedAt,
+    String? note,
+  }) {
+    final located = d.lat != null && d.lng != null && d.locationSource != null;
+    return {
+      'location': {
+        'signName': d.signName.trim(),
+        'businessTypeCode': ?d.businessTypeCode,
+        if (d.siteKind != null)
+          'pointTypeCode': d.siteKind == DoaSiteKind.branch
+              ? 'BRANCH'
+              : 'HEAD_OFFICE',
+        if (d.siteKind == DoaSiteKind.branch && d.branchName.trim().isNotEmpty)
+          'branchName': d.branchName.trim(),
+        if (located) 'locationSourceCode': d.locationSource,
+      },
+      'outcomeCode': outcomeCode,
+      'visitedAt': visitedAt,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      if (located) 'latitude': d.lat,
+      if (located) 'longitude': d.lng,
+    };
+  }
+
   /// Bir adımın alanları (rehberdeki "Ekran → PATCH alanları").
   static Map<String, Object?> patchBody(DoaDraft d, int step) => switch (step) {
     0 || 1 => {
@@ -244,6 +283,8 @@ class DoaLive {
           'isSoleProprietor': d.firmType == DoaFirmType.sole,
         'legalTitle': d.legalName.trim(),
         'taxNumber': d.taxId.replaceAll(RegExp(r'\D'), ''),
+        if (d.taxIdType != null)
+          'taxNumberType': d.taxIdType == DoaTaxIdType.tckn ? 'tckn' : 'vkn',
       },
       'location': {
         'signName': d.signName.trim(),
@@ -271,9 +312,11 @@ class DoaLive {
           if (d.door.trim().isNotEmpty) 'No:${d.door.trim()}',
           if (d.unit.trim().isNotEmpty) 'D:${d.unit.trim()}',
         ].join(' '),
-        'latitude': ?d.lat,
-        'longitude': ?d.lng,
-        if (d.lat != null) 'locationSourceCode': 'MANUAL_PIN',
+        if (d.lat != null && d.lng != null && d.locationSource != null) ...{
+          'latitude': d.lat,
+          'longitude': d.lng,
+          'locationSourceCode': d.locationSource,
+        },
       },
     },
     3 => {
@@ -390,10 +433,14 @@ class DoaLive {
   ) async {
     final shipment = app.shipmentId;
     if (shipment == null) throw DoaApiException('DOA_APPLICATION_NOT_FOUND');
+    final code = issue.evidenceCode ?? doaEvidenceCodes[issue.slot]!;
+    // Anahtarlar gövdeden türer: ağ kopup aynı fotoğraf ya da aynı sürüm
+    // yeniden gönderilirse sunucu ilk yanıtı döner, çift kayıt olmaz.
     await upload(
       shipmentId: shipment,
-      requirementCode: issue.evidenceCode ?? doaEvidenceCodes[issue.slot]!,
+      requirementCode: code,
       path: path,
+      idempotencyKey: 'doa-fix-${app.id}-$code-${path.hashCode}',
     );
     final fresh = await detail(app.id);
     if (fresh.issues.isEmpty && fresh.allowedActions.contains('SUBMIT')) {
@@ -402,7 +449,7 @@ class DoaLive {
         await api.submit(
           app.id,
           dataVersion: version,
-          idempotencyKey: Vault.newUuid(),
+          idempotencyKey: 'doa-resubmit-${app.id}-$version',
         ),
       );
     }

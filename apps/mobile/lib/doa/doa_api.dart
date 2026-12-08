@@ -90,10 +90,11 @@ class DoaApi {
   });
 
   /// Vergi numarasıyla açık başvuru var mı. Kayıt yoksa null.
-  /// Yanıt hem `application.id` hem `applicationId` / `isMine` olabilir.
-  Future<({String applicationId, bool isMine, String? message})?>
+  /// Yanıt: `hasOpenApplication`, `myApplicationId` (yalnız başvuru bizimse).
+  Future<({String? applicationId, bool isMine, String? message})?>
   lookupApplication({
     required String taxNumber,
+    String? taxNumberType,
     String? pointTypeCode,
     String? branchName,
   }) => _run(() async {
@@ -101,6 +102,7 @@ class DoaApi {
       '$root/applications/lookup',
       data: {
         'taxNumber': taxNumber,
+        'taxNumberType': ?taxNumberType,
         if (pointTypeCode != null && pointTypeCode.isNotEmpty)
           'pointTypeCode': pointTypeCode,
         if (branchName != null && branchName.trim().isNotEmpty)
@@ -258,9 +260,23 @@ class DoaApi {
 
 /// DOA hata yanıtı: `error.code` ve DOA'ya özgü ayrıntılar.
 /// Lookup gövdesinden açık başvuru. Kayıt yoksa null.
-({String applicationId, bool isMine, String? message})? openApplicationFrom(
+({String? applicationId, bool isMine, String? message})? openApplicationFrom(
   Map<String, dynamic> data,
 ) {
+  // Sözleşmedeki biçim (1.10.0): {hasOpenApplication, myApplicationId}.
+  if (data.containsKey('hasOpenApplication')) {
+    if (data['hasOpenApplication'] != true) return null;
+    final mine = data['myApplicationId'];
+    final id = mine is String && mine.isNotEmpty ? mine : null;
+    return (
+      applicationId: id,
+      isMine: id != null,
+      message: id != null
+          ? null
+          : 'Bu vergi numarası ve şube için başka bir kuryenin açık '
+                'başvurusu var. Numarayı ve merkez/şube seçimini kontrol et.',
+    );
+  }
   final nested = data['application'];
   if (nested is Map) {
     final id = nested['id'] as String?;
@@ -294,6 +310,7 @@ class DoaApiException implements Exception {
     this.isMine,
     this.previousErrorCode,
     this.previousErrorMessage,
+    this.duplicateOf,
   });
 
   factory DoaApiException.from(DioException e) {
@@ -329,6 +346,9 @@ class DoaApiException implements Exception {
       previousErrorMessage:
           error['previousErrorMessage'] as String? ??
           previousMap['message'] as String?,
+      duplicateOf:
+          error['duplicateOf'] as String? ??
+          previousMap['duplicateOf'] as String?,
     );
   }
 
@@ -346,6 +366,9 @@ class DoaApiException implements Exception {
   final bool? isMine;
   final String? previousErrorCode;
   final String? previousErrorMessage;
+
+  /// Açık başvuru neyle çakıştı: `LOCATION` ya da `TAX_AND_BRANCH`.
+  final String? duplicateOf;
 
   bool get notEnabled => code == 'DOA_NOT_ENABLED' || statusCode == 403;
 
@@ -367,7 +390,18 @@ class DoaApiException implements Exception {
     final server = serverMessage?.trim();
     if (openApplication && isMine != true) {
       if (server != null && server.isNotEmpty) return server;
-      return 'Vergi numarasını ve merkez/şube seçimini kontrol et.';
+      return switch (duplicateOf) {
+        'LOCATION' =>
+          'Bu konumda başka bir kuryenin açık başvurusu var. Aynı işletmeyse '
+              'yeni kayıt açma.',
+        _ =>
+          'Bu vergi numarası ve şube için başka bir kuryenin açık başvurusu '
+              'var. Numarayı ve merkez/şube seçimini kontrol et.',
+      };
+    }
+    // 5xx'te sunucu metni teknik olabilir; kuryeye sabit Türkçe cümle.
+    if ((statusCode ?? 0) >= 500) {
+      return 'Sunucu şu an yanıt vermiyor. Biraz sonra tekrar dene.';
     }
     if (server != null && server.isNotEmpty && code != 'NETWORK') {
       return server;
