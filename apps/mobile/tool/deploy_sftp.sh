@@ -49,6 +49,17 @@ echo "3/4 Yükleme…"
 } > "$tmp/deploy.batch"
 "${SFTP[@]}" -b "$tmp/deploy.batch" "$USER_NAME@$HOST" >/dev/null
 
+apk_dir="${DIJIGOO_APK_DIR:-$HOME/Developer/dijigoo-apk}"
+ver="$(sed -n 's/^version: //p' pubspec.yaml)"
+apk="$apk_dir/dijigoo-${ver%%+*}-${ver##*+}.apk"
+if [[ -f "$apk" ]]; then
+  echo "   APK: $apk"
+  printf 'cd %s\n-mkdir indir\nput %s indir/dijigoo-kurye.apk\nchmod 644 indir/dijigoo-kurye.apk\nbye\n' "$REMOTE" "$apk" > "$tmp/apk.batch"
+  "${SFTP[@]}" -b "$tmp/apk.batch" "$USER_NAME@$HOST"
+else
+  echo "   APK yok, indir/dijigoo-kurye.apk atlandı: $apk"
+fi
+
 echo "4/4 Doğrulama…"
 code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE/")
 api=$(curl -s -o /dev/null -w '%{http_code}' "$SITE/api/public/v1/courier-auth/session")
