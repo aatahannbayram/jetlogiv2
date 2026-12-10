@@ -35,13 +35,14 @@ extra=()
 tool/build_web.sh ${extra[@]+"${extra[@]}"}
 
 echo "3/4 Yükleme…"
-# index.html en son gider: eski index yeni dosyaları yarım görmesin.
+# Kökteki index.html en son gider: eski index yeni dosyaları yarım görmesin.
+# Alt klasörlerdeki index.html'ler (ör. indir/) diğer dosyalarla birlikte gider.
 {
   echo "lcd build/web"
   echo "cd $REMOTE"
   ( cd build/web && find . -type d ! -name . | sed 's|^\./||' | sort ) |
     while read -r d; do echo "-mkdir $d"; done
-  ( cd build/web && find . -type f ! -name index.html | sed 's|^\./||' | sort ) |
+  ( cd build/web && find . -type f ! -path ./index.html | sed 's|^\./||' | sort ) |
     while read -r f; do echo "put $f $f"; done
   echo "put index.html index.html"
   echo "rm sftp-test.txt"
