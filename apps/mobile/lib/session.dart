@@ -2189,6 +2189,49 @@ class SessionController extends ChangeNotifier {
     ]);
   }
 
+  /// Kurye "Şifremi unuttum", 1. adım: SMS giriş koduyla aynı uç.
+  /// Hata [PanelApiException] olarak yukarı çıkar.
+  Future<({String? challengeId, int resendAfterSeconds, String? maskedPhone})>
+  requestCourierResetCode(String identifier) async {
+    final client = panel;
+    if (client == null) throw PanelApiException('PANEL_UNAVAILABLE');
+    return client.requestSmsLogin(identifier);
+  }
+
+  /// Kurye "Şifremi unuttum", 2. adım: `courier-auth/password-reset`.
+  /// Sunucunun mesajını döner. Hata [PanelApiException] olarak yukarı çıkar.
+  Future<String?> resetCourierPassword({
+    required String challengeId,
+    required String code,
+    required String newPassword,
+    required String newPasswordConfirmation,
+  }) async {
+    final client = panel;
+    if (client == null) throw PanelApiException('PANEL_UNAVAILABLE');
+    return client.resetPassword(
+      challengeId: challengeId,
+      code: code,
+      newPassword: newPassword,
+      newPasswordConfirmation: newPasswordConfirmation,
+    );
+  }
+
+  /// İş ortağı "Şifremi unuttum": `agency-auth/forgot-password`. Sunucunun
+  /// mesajını döner. Hata [AgencyApiException] olarak yukarı çıkar.
+  Future<String?> requestAgencyPasswordReset(
+    String email, {
+    String locale = 'tr',
+  }) async {
+    final client = agency;
+    if (client == null) {
+      throw AgencyApiException('AGENCY_PORTAL_UNAVAILABLE');
+    }
+    return client.requestPasswordReset(
+      email.trim().toLowerCase(),
+      locale: locale,
+    );
+  }
+
   /// Şube/Acente girişi. Kullanıcı birden fazla acenteye bağlıysa
   /// [AgencyApiException]'ın `AGENCY_SELECTION_REQUIRED` kodu ile geri
   /// döner ve [agencySelectionOptions] doldurulur — arayan taraf bir seçim

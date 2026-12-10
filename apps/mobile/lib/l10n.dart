@@ -220,6 +220,49 @@ class L10n {
   String get loginSignIn => _t('Giriş yap', 'Sign in');
   String get rememberMeShort => _t('Beni hatırla', 'Remember me');
   String get forgotPasswordShort => _t('Şifremi unuttum', 'Forgot password');
+  String get resetTitle => _t('Şifre yenileme', 'Reset password');
+  String get resetBody => _t(
+    'İş ortağı hesabının e-posta adresini yaz. Kayıtlıysa şifre yenileme bağlantısı gönderilir. Bağlantı 30 dakika geçerli; yeni şifreyi açılan sayfada belirleyip buradan giriş yaparsın.',
+    'Enter your partner account email. If it is registered, a reset link is sent. The link is valid for 30 minutes; set the new password on the page it opens, then sign in here.',
+  );
+  String get resetSend => _t('Bağlantı gönder', 'Send link');
+  String get resetEmailOnly => _t(
+    'Şifre yenileme yalnız e-posta adresiyle yapılır. Telefon numarası kabul edilmiyor.',
+    'Password reset works with an email address only, not a phone number.',
+  );
+  String get resetEmailInvalid =>
+      _t('Geçerli bir e-posta adresi yaz.', 'Enter a valid email address.');
+  String get resetSentFallback => _t(
+    'Bu e-posta kayıtlıysa şifre yenileme bağlantısı gönderildi.',
+    'If this email is registered, a reset link has been sent.',
+  );
+  String get courierResetBody => _t(
+    'Kayıtlı telefonunu ya da e-postanı yaz. Kayıtlı telefonuna 6 haneli kod gönderilir; kodla yeni şifreni belirlersin.',
+    'Enter your registered phone or email. A 6 digit code is sent to your registered phone; use it to set a new password.',
+  );
+  String get courierResetSendCode => _t('Kod gönder', 'Send code');
+  String courierResetCodeSent(String? maskedPhone) => maskedPhone == null
+      ? _t(
+          'Hesap kayıtlıysa kayıtlı telefonuna kod gönderildi.',
+          'If the account is registered, a code was sent to its phone.',
+        )
+      : _t(
+          'Kod $maskedPhone numarasına gönderildi.',
+          'Code sent to $maskedPhone.',
+        );
+  String get courierResetCode => _t('6 haneli kod', '6 digit code');
+  String get courierResetSave => _t('Şifreyi yenile', 'Reset password');
+  String get courierResetNewCode => _t('Yeni kod iste', 'Request a new code');
+  String get courierResetCodeShape =>
+      _t('Kod 6 haneli olmalı.', 'The code must be 6 digits.');
+  String get courierResetDone => _t(
+    'Şifren yenilendi. Yeni şifrenle giriş yapabilirsin.',
+    'Your password was reset. Sign in with the new password.',
+  );
+  String get resetFailed => _t(
+    'Bağlantı gönderilemedi. Biraz sonra tekrar dene.',
+    'The link could not be sent. Try again shortly.',
+  );
   String get loginPasswordTile => _t('Şifre', 'Password');
   String get signInCta => _t('Giriş Yap', 'Sign in');
   String get forgotPassword => _t('Şifremi Unuttum?', 'Forgot password?');

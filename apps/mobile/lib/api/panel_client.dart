@@ -67,6 +67,7 @@ class PanelApi {
           '/courier-auth/login',
           '/courier-auth/sms/request',
           '/courier-auth/sms/verify',
+          '/courier-auth/password-reset',
           '/courier-auth/logout',
         ],
         readRefreshToken: () async => _vault?.readSecret(kPanelRefreshKey),
@@ -458,6 +459,27 @@ class PanelApi {
       'code': code,
     });
     return _openSession(res.data?['data'] as Map?);
+  }
+
+  /// Şifremi unuttum, 2. adım (kurye sözleşmesi 1.17.0). Kod
+  /// [requestSmsLogin] ile istenir. Başarıda sunucu tüm oturumları kapatır,
+  /// token dönmez; kurye yeni şifreyle giriş yapar. Sunucunun `message`'ı döner.
+  Future<String?> resetPassword({
+    required String challengeId,
+    required String code,
+    required String newPassword,
+    required String newPasswordConfirmation,
+  }) async {
+    final res = await _post('/courier-auth/password-reset', {
+      'challengeId': challengeId,
+      'code': code,
+      'newPassword': newPassword,
+      'newPasswordConfirmation': newPasswordConfirmation,
+    });
+    final message = res.data?['message'];
+    return message is String && message.trim().isNotEmpty
+        ? message.trim()
+        : null;
   }
 
   Future<void> logout() async {

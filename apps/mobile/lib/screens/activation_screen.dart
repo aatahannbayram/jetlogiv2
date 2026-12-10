@@ -6,12 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../api/agency_models.dart';
+import '../api/panel_models.dart';
 import '../l10n.dart';
 import '../login_identifier.dart';
 import '../login_kit.dart';
 import '../motion.dart';
 import '../privacy.dart';
 import '../session.dart';
+import 'account_screens.dart' show passwordStrongEnough;
 import 'join_screens.dart';
 
 enum LoginRole { courier, branch }
@@ -462,11 +464,13 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: GestureDetector(
-                    key: smsMode ? const Key('login-method-password') : null,
+                    key: Key(
+                      smsMode ? 'login-method-password' : 'forgot-password',
+                    ),
                     behavior: HitTestBehavior.opaque,
                     onTap: smsMode
                         ? () => _toggleSms(l)
-                        : () => _toast(l.supportHint),
+                        : () => _forgotPassword(l),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
@@ -671,6 +675,30 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
   }
 
   /// 409 AGENCY_SELECTION_REQUIRED: iş ortağı seçimi alttan açılan listede.
+  /// "Şifremi unuttum". İş ortağı: `agency-auth/forgot-password` ile
+  /// e-postaya yenileme bağlantısı. Kurye: `courier-auth/sms/request` ile
+  /// kod, ardından `courier-auth/password-reset` ile yeni şifre.
+  Future<void> _forgotPassword(L10n l) async {
+    final typed = _identifier.text.trim();
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0B1235),
+      showDragHandle: true,
+      builder: (_) => _branch
+          ? _PartnerResetSheet(
+              initialEmail: identifierKind(typed) == IdentifierKind.email
+                  ? typed
+                  : '',
+            )
+          : _CourierResetSheet(
+              initialIdentifier: typed.isNotEmpty ? typed : _phone.text.trim(),
+            ),
+    );
+    if (!mounted || message == null) return;
+    _toast(message);
+  }
+
   Future<void> _pickAgency(L10n l) async {
     final session = ref.read(sessionProvider);
     final picked = await showModalBottomSheet<AgencyDto>(
@@ -976,7 +1004,8 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
                 )
               else
                 TextButton(
-                  onPressed: () => _toast(l.supportHint),
+                  key: const Key('forgot-password'),
+                  onPressed: () => _forgotPassword(l),
                   child: Text(
                     l.forgotPasswordShort,
                     style: LoginInk.style(size: 15, color: LoginInk.lavender),
@@ -1232,6 +1261,370 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// İş ortağı şifre yenileme: e-posta alır, sunucunun mesajını döner.
+/// Telefon yazılırsa gönderilmez; uç yalnız e-posta kabul eder.
+class _PartnerResetSheet extends ConsumerStatefulWidget {
+  const _PartnerResetSheet({required this.initialEmail});
+
+  final String initialEmail;
+
+  @override
+  ConsumerState<_PartnerResetSheet> createState() => _PartnerResetSheetState();
+}
+
+class _PartnerResetSheetState extends ConsumerState<_PartnerResetSheet> {
+  late final _email = TextEditingController(text: widget.initialEmail);
+  bool _busy = false;
+  String? _error;
+
+  static final _emailShape = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final l = context.l10n;
+    final raw = _email.text.trim();
+    if (identifierKind(raw) == IdentifierKind.phone) {
+      setState(() => _error = l.resetEmailOnly);
+      return;
+    }
+    if (!_emailShape.hasMatch(raw)) {
+      setState(() => _error = l.resetEmailInvalid);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final message = await ref
+          .read(sessionProvider)
+          .requestAgencyPasswordReset(raw, locale: l.code);
+      if (!mounted) return;
+      Navigator.of(context).pop(message ?? l.resetSentFallback);
+    } on AgencyApiException catch (e) {
+      if (!mounted) return;
+      final server = e.serverMessage?.trim();
+      setState(() {
+        _busy = false;
+        _error = server != null && server.isNotEmpty ? server : l.resetFailed;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = l.resetFailed;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          20 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l.resetTitle,
+              style: LoginInk.style(size: 17, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l.resetBody,
+              style: LoginInk.style(size: 14, color: LoginInk.muted),
+            ),
+            const SizedBox(height: 16),
+            LoginField(
+              key: const Key('reset-email'),
+              controller: _email,
+              icon: 'kullanici',
+              hint: l.idKindEmail,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _send(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                key: const Key('reset-error'),
+                style: LoginInk.style(size: 14, color: LoginInk.error),
+              ),
+            ],
+            const SizedBox(height: 16),
+            LoginCta(
+              key: const Key('reset-send'),
+              label: l.resetSend,
+              busy: _busy,
+              onPressed: _busy ? null : _send,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kurye şifre yenileme. 1. adım kayıtlı telefon ya da e-postayla kod
+/// ister (SMS girişiyle aynı uç), 2. adım kod ve yeni şifreyi gönderir.
+/// Başarıda sunucu tüm oturumları kapatır; kurye yeni şifreyle girer.
+class _CourierResetSheet extends ConsumerStatefulWidget {
+  const _CourierResetSheet({required this.initialIdentifier});
+
+  final String initialIdentifier;
+
+  @override
+  ConsumerState<_CourierResetSheet> createState() => _CourierResetSheetState();
+}
+
+class _CourierResetSheetState extends ConsumerState<_CourierResetSheet> {
+  late final _identifier = TextEditingController(
+    text: widget.initialIdentifier,
+  );
+  final _code = TextEditingController();
+  final _password = TextEditingController();
+  final _again = TextEditingController();
+  String? _challengeId;
+  String? _sentNote;
+  bool _busy = false;
+  String? _error;
+
+  static final _sixDigits = RegExp(r'^\d{6}$');
+
+  @override
+  void dispose() {
+    _identifier.dispose();
+    _code.dispose();
+    _password.dispose();
+    _again.dispose();
+    super.dispose();
+  }
+
+  String _errorText(L10n l, PanelApiException e) {
+    final server = e.serverMessage?.trim();
+    if (server != null && server.isNotEmpty) return server;
+    return switch (e.code) {
+      'PASSWORD_RULES_NOT_MET' => l.passwordWeak,
+      'PASSWORD_MISMATCH' => l.passwordMismatch,
+      _ => l.smsLoginError(e.code, e.remainingAttempts) ?? l.resetFailed,
+    };
+  }
+
+  Future<void> _requestCode() async {
+    final l = context.l10n;
+    final raw = _identifier.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _error = l.loginFieldsRequired);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final sent = await ref
+          .read(sessionProvider)
+          .requestCourierResetCode(normalizeIdentifier(raw));
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _challengeId = sent.challengeId;
+        _sentNote = l.courierResetCodeSent(sent.maskedPhone);
+        _code.clear();
+      });
+    } on PanelApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = _errorText(l, e);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = l.resetFailed;
+      });
+    }
+  }
+
+  Future<void> _reset() async {
+    final l = context.l10n;
+    final challengeId = _challengeId;
+    if (challengeId == null) return;
+    final code = _code.text.trim();
+    if (!_sixDigits.hasMatch(code)) {
+      setState(() => _error = l.courierResetCodeShape);
+      return;
+    }
+    if (!passwordStrongEnough(_password.text)) {
+      setState(() => _error = l.passwordWeak);
+      return;
+    }
+    if (_password.text != _again.text) {
+      setState(() => _error = l.passwordMismatch);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final message = await ref
+          .read(sessionProvider)
+          .resetCourierPassword(
+            challengeId: challengeId,
+            code: code,
+            newPassword: _password.text,
+            newPasswordConfirmation: _again.text,
+          );
+      if (!mounted) return;
+      Navigator.of(context).pop(message ?? l.courierResetDone);
+    } on PanelApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = _errorText(l, e);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = l.resetFailed;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final codeStep = _challengeId != null;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          20 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l.resetTitle,
+              style: LoginInk.style(size: 17, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              codeStep ? _sentNote ?? '' : l.courierResetBody,
+              key: const Key('courier-reset-note'),
+              style: LoginInk.style(size: 14, color: LoginInk.muted),
+            ),
+            const SizedBox(height: 16),
+            if (!codeStep)
+              LoginField(
+                key: const Key('courier-reset-identifier'),
+                controller: _identifier,
+                icon: identifierKind(_identifier.text) == IdentifierKind.phone
+                    ? 'telefon'
+                    : 'kullanici',
+                hint: l.phoneOrEmail,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [
+                  AutofillHints.username,
+                  AutofillHints.email,
+                ],
+                inputFormatters: const [SmartIdentifierFormatter()],
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _requestCode(),
+                onChanged: (_) => setState(() {}),
+              )
+            else ...[
+              LoginField(
+                key: const Key('courier-reset-code'),
+                controller: _code,
+                icon: 'kilit',
+                hint: l.courierResetCode,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                textInputAction: TextInputAction.next,
+              ),
+              const SizedBox(height: 12),
+              LoginField(
+                key: const Key('courier-reset-password'),
+                controller: _password,
+                icon: 'kilit',
+                hint: l.passwordNew,
+                obscure: true,
+                autofillHints: const [AutofillHints.newPassword],
+                textInputAction: TextInputAction.next,
+              ),
+              const SizedBox(height: 12),
+              LoginField(
+                key: const Key('courier-reset-again'),
+                controller: _again,
+                icon: 'kilit',
+                hint: l.passwordAgain,
+                obscure: true,
+                autofillHints: const [AutofillHints.newPassword],
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _reset(),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l.passwordRules,
+                style: LoginInk.style(size: 13, color: LoginInk.muted),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                key: const Key('courier-reset-error'),
+                style: LoginInk.style(size: 14, color: LoginInk.error),
+              ),
+            ],
+            const SizedBox(height: 16),
+            LoginCta(
+              key: Key(codeStep ? 'courier-reset-save' : 'courier-reset-send'),
+              label: codeStep ? l.courierResetSave : l.courierResetSendCode,
+              busy: _busy,
+              onPressed: _busy ? null : (codeStep ? _reset : _requestCode),
+            ),
+            if (codeStep)
+              TextButton(
+                key: const Key('courier-reset-new-code'),
+                onPressed: _busy ? null : _requestCode,
+                child: Text(
+                  l.courierResetNewCode,
+                  style: LoginInk.style(size: 14, color: LoginInk.lavender),
+                ),
+              ),
+          ],
         ),
       ),
     );

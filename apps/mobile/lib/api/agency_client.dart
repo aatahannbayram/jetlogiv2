@@ -59,7 +59,11 @@ class AgencyPortalApi {
       TokenRefresher(
         dio: dio,
         refreshPath: '/agency-auth/refresh',
-        authPaths: const ['/agency-auth/login', '/agency-auth/logout'],
+        authPaths: const [
+          '/agency-auth/login',
+          '/agency-auth/logout',
+          '/agency-auth/forgot-password',
+        ],
         readRefreshToken: () async => _vault?.readSecret(kAgencyRefreshKey),
         onRefreshed: (access, refresh) async {
           _accessToken = access;
@@ -157,6 +161,25 @@ class AgencyPortalApi {
       Map<String, dynamic>.from(data['user'] as Map? ?? const {}),
       agency,
     );
+  }
+
+  /// `POST agency-auth/forgot-password` (şube sözleşmesi 1.10.0). Oturumsuz.
+  /// Hesap olsa da olmasa da sunucu aynı genel mesajı döner; bağlantı
+  /// e-postaya gider, yeni şifre web şube girişinde belirlenir. Sunucunun
+  /// `message`'ı döner (yoksa null). Hata gövdesi `{success:false, message}`;
+  /// mesaj [AgencyApiException.serverMessage]'a düşer.
+  Future<String?> requestPasswordReset(
+    String email, {
+    String locale = 'tr',
+  }) async {
+    final res = await _post('/agency-auth/forgot-password', {
+      'email': email,
+      'locale': locale,
+    });
+    final message = res.data?['message'];
+    return message is String && message.trim().isNotEmpty
+        ? message.trim()
+        : null;
   }
 
   Future<void> logout() async {
