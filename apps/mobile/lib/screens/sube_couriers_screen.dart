@@ -63,20 +63,26 @@ class _SubeCouriersScreenState extends ConsumerState<SubeCouriersScreen> {
 
   Future<void> _newCourier() async {
     final branch = ref.read(sessionProvider).branch;
-    final ready =
-        branch.proposed(BranchFeatures.courierCreate) &&
-        branch.capabilities.manage;
+    final enabled = branch.proposed(BranchFeatures.courierCreate);
+    final allowed = branch.capabilities.manage;
     final sent = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: Dg.surface,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: ready
+        child: enabled && allowed
             ? const _InviteSheet()
             : Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: DgPendingBackend(what: context.l10n.newCourierWhat),
+                // Uç açıkken "merkez bekleniyor" yazılmaz: eksik olan yetki.
+                child: enabled
+                    ? Text(
+                        context.l10n.noPermission,
+                        key: const Key('invite-no-permission'),
+                        style: Dg.typeCaption(),
+                      )
+                    : DgPendingBackend(what: context.l10n.newCourierWhat),
               ),
       ),
     );
@@ -299,10 +305,7 @@ class CourierRosterTile extends StatelessWidget {
                         color: Dg.text3,
                       ),
                     if (missing > 0)
-                      DgDotStatus(
-                        label: l.docsMissing(missing),
-                        color: Dg.bad,
-                      ),
+                      DgDotStatus(label: l.docsMissing(missing), color: Dg.bad),
                   ],
                 ),
               ],

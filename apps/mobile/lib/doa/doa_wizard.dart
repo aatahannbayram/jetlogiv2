@@ -939,7 +939,7 @@ class _AddressStep extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         if (places != null)
-          _LivePlaces(
+          DoaLivePlaces(
             draft: draft,
             onChanged: onChanged,
             ctrl: places!,
@@ -1143,7 +1143,9 @@ class _ContactStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mobileDigits = draft.mobile.replaceAll(RegExp(r'\D'), '').length;
+    final mobileOk = doaPhoneValid(draft.mobile);
+    final work = draft.workPhone.trim();
+    final workOk = work.isNotEmpty && doaPhoneValid(work);
     final mail = draft.email.trim();
     final mailOk = mail.contains('@') && mail.contains('.');
     return Column(
@@ -1187,19 +1189,22 @@ class _ContactStep extends StatelessWidget {
           value: draft.mobile,
           keyboard: TextInputType.phone,
           autofill: const [AutofillHints.telephoneNumber],
-          helper: mobileDigits >= 10
-              ? formatMobile(draft.mobile)
-              : 'Örn. 0532 123 45 67',
-          ok: mobileDigits >= 10,
+          formatters: const [DoaPhoneFormatter()],
+          helper: mobileOk ? formatMobile(draft.mobile) : 'Örn. 05321234567',
+          ok: mobileOk,
           error: serverError?.call('phone'),
           onChanged: (v) => onChanged(draft.copyWith(mobile: v)),
         ),
         DoaField(
+          key: const Key('doa-work-phone'),
           label: 'İşyeri telefonu',
           icon: LucideIcons.phone,
           value: draft.workPhone,
           keyboard: TextInputType.phone,
           optional: true,
+          formatters: const [DoaPhoneFormatter()],
+          helper: workOk ? formatMobile(work) : null,
+          ok: workOk,
           error: serverError?.call('workPhone'),
           onChanged: (v) => onChanged(draft.copyWith(workPhone: v)),
         ),
@@ -1913,8 +1918,11 @@ class _SummaryStep extends StatelessWidget {
 }
 
 /// Canlı adres seçimi: il → ilçe → mahalle. Mahalle listede yoksa yazılır.
-class _LivePlaces extends StatefulWidget {
-  const _LivePlaces({
+/// İl veya ilçe değişince mahalle yine listeden seçilir; yeni ilçenin
+/// listesi boşsa elle yazma kendiliğinden açılır.
+class DoaLivePlaces extends StatefulWidget {
+  const DoaLivePlaces({
+    super.key,
     required this.draft,
     required this.onChanged,
     required this.ctrl,
@@ -1927,17 +1935,42 @@ class _LivePlaces extends StatefulWidget {
   final String? Function(String code)? serverError;
 
   @override
-  State<_LivePlaces> createState() => _LivePlacesState();
+  State<DoaLivePlaces> createState() => _LivePlacesState();
 }
 
-class _LivePlacesState extends State<_LivePlaces> {
+class _LivePlacesState extends State<DoaLivePlaces> {
   bool _loading = false;
   bool _typeNeighborhood = false;
 
+  @override
+  void didUpdateWidget(covariant DoaLivePlaces oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final a = oldWidget.draft;
+    final b = widget.draft;
+    if (a.cityId == b.cityId && a.districtId == b.districtId) return;
+    // İl veya ilçe değişti: mahalle listeye döner.
+    _typeNeighborhood = false;
+    final district = b.districtId;
+    if (district != null) _probeNeighborhoods(district);
+  }
+
+  /// Yeni ilçenin mahalle listesi boşsa elle yazma açılır.
+  Future<void> _probeNeighborhoods(int district) async {
+    List<({int id, String name})> rows;
+    try {
+      rows = await widget.ctrl.neighborhoods(district);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || widget.draft.districtId != district) return;
+    if (rows.isEmpty) setState(() => _typeNeighborhood = true);
+  }
+
   Future<({int id, String name})?> _choose(
     String title,
-    Future<List<({int id, String name})>> Function() load,
-  ) async {
+    Future<List<({int id, String name})>> Function() load, {
+    VoidCallback? onEmpty,
+  }) async {
     setState(() => _loading = true);
     List<({int id, String name})> rows;
     try {
@@ -1947,7 +1980,10 @@ class _LivePlacesState extends State<_LivePlaces> {
     }
     if (!mounted) return null;
     setState(() => _loading = false);
-    if (rows.isEmpty) return null;
+    if (rows.isEmpty) {
+      onEmpty?.call();
+      return null;
+    }
     return showDoaPicker<({int id, String name})>(
       context,
       title: title,
@@ -2037,11 +2073,13 @@ class _LivePlacesState extends State<_LivePlaces> {
               final r = await _choose(
                 'Mahalle',
                 () => widget.ctrl.neighborhoods(district),
+                // Yalnız liste boşsa elle yazmaya geçilir; kutuyu kapatmak
+                // bayrağı açmaz.
+                onEmpty: () {
+                  if (mounted) setState(() => _typeNeighborhood = true);
+                },
               );
-              if (r == null) {
-                if (mounted) setState(() => _typeNeighborhood = true);
-                return;
-              }
+              if (r == null) return;
               widget.onChanged(
                 d.copyWith(neighborhoodId: r.id, neighborhood: r.name),
               );

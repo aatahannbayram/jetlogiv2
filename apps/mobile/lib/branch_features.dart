@@ -44,9 +44,14 @@ abstract final class BranchFeatures {
   /// Performansta serbest aralık (`range=custom&from&to`, en fazla 92 gün).
   static const customDateRange = true;
 
+  /// Yeni kurye / davet (`POST agency/couriers/invitations`): uç canlı
+  /// (Ruken, 12.2026). Varsayılan açık; `BF_COURIER_CREATE=false` gizler.
+  static const courierCreate = bool.fromEnvironment(
+    'BF_COURIER_CREATE',
+    defaultValue: true,
+  );
+
   // ---- Yok / taslak (boş durum) ----
-  /// Yeni kurye / davet (`POST agency/couriers/invitations`): yok.
-  static const courierCreate = bool.fromEnvironment('BF_COURIER_CREATE');
 
   /// Kart yenile / iptal: yok (aynı gün aynı token).
   static const cardRenew = bool.fromEnvironment('BF_CARD_RENEW');

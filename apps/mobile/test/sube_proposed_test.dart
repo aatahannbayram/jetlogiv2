@@ -1,6 +1,7 @@
 import 'package:dijigoo_kurye/api/agency_client.dart';
 import 'package:dijigoo_kurye/api/branch_models.dart';
 import 'package:dijigoo_kurye/api/branch_proposed_models.dart';
+import 'package:dijigoo_kurye/branch_features.dart';
 import 'package:dijigoo_kurye/branch_workspace.dart';
 import 'package:dijigoo_kurye/data/outbox.dart';
 import 'package:dijigoo_kurye/l10n.dart';
@@ -35,6 +36,38 @@ AgencyPortalApi _api([Object? Function(RequestOptions o)? respond]) {
             },
           ),
         );
+      },
+    ),
+  );
+  return AgencyPortalApi(dio);
+}
+
+/// Durum kodu seçilebilen sahte uç; 4xx Dio hatası olarak döner.
+AgencyPortalApi _statusApi(
+  (int, Map<String, dynamic>) Function(RequestOptions o) respond,
+) {
+  final dio = Dio(BaseOptions(baseUrl: 'http://branch.test'));
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) {
+        _requests.add(options);
+        final (status, body) = respond(options);
+        final res = Response<Map<String, dynamic>>(
+          requestOptions: options,
+          statusCode: status,
+          data: body,
+        );
+        if (status >= 400) {
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              response: res,
+              type: DioExceptionType.badResponse,
+            ),
+          );
+        } else {
+          handler.resolve(res);
+        }
       },
     ),
   );
@@ -233,18 +266,117 @@ void main() {
         ),
         isNull,
       );
-      expect(_requests.single.path, '/agency/couriers/invitations');
-      expect(_requests.single.data, {
+      expect(_requests.first.path, '/agency/couriers/invitations');
+      expect(_requests.first.data, {
         'fullName': 'Ayşe Yılmaz',
         'phone': '+905551112233',
         'vehicleType': 'MOTORCYCLE',
         'plate': '06 ABC 123',
       });
+      final sent = _requests.length;
       expect(
         await b.inviteCourier(fullName: '', phone: '555', vehicleType: 'CAR'),
         isNotNull,
       );
-      expect(_requests, hasLength(1));
+      expect(_requests, hasLength(sent));
+    });
+  });
+
+  group('kurye ekleme (plan madde 5)', () {
+    test('bayrak açık derlenir', () {
+      expect(BranchFeatures.courierCreate, isTrue);
+    });
+
+    test('201 gelince liste agency/couriers ile yenilenir', () async {
+      var listed = false;
+      final b = _workspace(
+        api: _statusApi((o) {
+          if (o.path == '/agency/couriers/invitations') {
+            listed = true;
+            return (
+              201,
+              {
+                'success': true,
+                'data': {'invitationId': 'inv-1'},
+              },
+            );
+          }
+          if (o.path == '/agency/couriers') {
+            return (
+              200,
+              {
+                'success': true,
+                'data': {
+                  'items': [
+                    {
+                      'id': 'a-1',
+                      'courier': {
+                        'id': 'c-old',
+                        'fullName': 'Ali Can',
+                        'courierCode': 'KRY-001',
+                        'status': 'ACTIVE',
+                      },
+                    },
+                    if (listed)
+                      {
+                        'id': 'a-2',
+                        'courier': {
+                          'id': 'c-new',
+                          'fullName': 'Ayşe Yılmaz',
+                          'courierCode': 'KRY-002',
+                          'status': 'PENDING',
+                        },
+                      },
+                  ],
+                },
+              },
+            );
+          }
+          return (200, {'success': true, 'data': <String, Object>{}});
+        }),
+      );
+      expect(
+        await b.inviteCourier(
+          fullName: 'Ayşe Yılmaz',
+          phone: '05551112233',
+          vehicleType: 'BICYCLE',
+        ),
+        isNull,
+      );
+      final paths = _requests.map((r) => r.path).toList();
+      expect(paths.first, '/agency/couriers/invitations');
+      expect(paths, contains('/agency/couriers'));
+      expect(
+        paths.indexOf('/agency/couriers'),
+        greaterThan(paths.indexOf('/agency/couriers/invitations')),
+      );
+      expect(b.roster!.map((c) => c.name), ['Ali Can', 'Ayşe Yılmaz']);
+    });
+
+    test('uç hata verirse sunucunun cümlesi döner', () async {
+      final b = _workspace(
+        api: _statusApi(
+          (o) => (
+            409,
+            {
+              'success': false,
+              'error': {
+                'code': 'COURIER_EXISTS',
+                'message': 'Bu telefonla kayıtlı bir kurye var.',
+              },
+            },
+          ),
+        ),
+      );
+      final error = await b.inviteCourier(
+        fullName: 'Ayşe Yılmaz',
+        phone: '05551112233',
+        vehicleType: 'BICYCLE',
+      );
+      expect(error, 'Bu telefonla kayıtlı bir kurye var.');
+      expect(error, isNot(const L10n('tr').pendingBackendTitle));
+      // Hata sonrası liste isteği gitmez.
+      expect(_requests.map((r) => r.path), ['/agency/couriers/invitations']);
     });
   });
 
@@ -258,31 +390,43 @@ void main() {
       expect(b.endOfDay, isNull);
     });
 
-    test('stok sayaçları, gün seçimi ve serbest aralık canlı uca gider', () async {
-      final b = _workspace(
-        api: _api(
-          (o) => o.path == '/branch/stock-summary'
-              ? {'inWarehouse': 4, 'atCourier': 3, 'inTransit': 2, 'returnPending': 1}
-              : null,
-        ),
-      );
-      await b.loadStockSummary();
-      expect(b.stockSummary!.atCourier, 3);
-      await b.setBoardDay(DateTime(2026, 1, 1));
-      final dispatch = _requests.lastWhere((r) => r.path == '/branch/dispatch');
-      expect(dispatch.queryParameters['date'], '2026-01-01');
-      await b.loadPerformance(
-        '7d',
-        from: DateTime(2026, 1, 1),
-        to: DateTime(2026, 1, 31),
-      );
-      final perf = _requests.lastWhere((r) => r.path == '/branch/performance');
-      expect(perf.queryParameters, {
-        'range': 'custom',
-        'from': '2026-01-01',
-        'to': '2026-01-31',
-      });
-    });
+    test(
+      'stok sayaçları, gün seçimi ve serbest aralık canlı uca gider',
+      () async {
+        final b = _workspace(
+          api: _api(
+            (o) => o.path == '/branch/stock-summary'
+                ? {
+                    'inWarehouse': 4,
+                    'atCourier': 3,
+                    'inTransit': 2,
+                    'returnPending': 1,
+                  }
+                : null,
+          ),
+        );
+        await b.loadStockSummary();
+        expect(b.stockSummary!.atCourier, 3);
+        await b.setBoardDay(DateTime(2026, 1, 1));
+        final dispatch = _requests.lastWhere(
+          (r) => r.path == '/branch/dispatch',
+        );
+        expect(dispatch.queryParameters['date'], '2026-01-01');
+        await b.loadPerformance(
+          '7d',
+          from: DateTime(2026, 1, 1),
+          to: DateTime(2026, 1, 31),
+        );
+        final perf = _requests.lastWhere(
+          (r) => r.path == '/branch/performance',
+        );
+        expect(perf.queryParameters, {
+          'range': 'custom',
+          'from': '2026-01-01',
+          'to': '2026-01-31',
+        });
+      },
+    );
 
     test('kurye detayı canlı uçtan plaka ve cihazla gelir', () async {
       final b = _workspace(

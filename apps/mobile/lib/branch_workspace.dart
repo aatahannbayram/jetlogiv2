@@ -874,6 +874,8 @@ class BranchWorkspace {
         plate: plate?.trim().toUpperCase(),
         idempotencyKey: key,
       );
+      // 201: yeni kurye listede görünsün (`GET agency/couriers`).
+      await loadRoster();
     }, refreshAfter: false);
   }
 

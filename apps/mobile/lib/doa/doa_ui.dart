@@ -643,6 +643,49 @@ class DoaRoundButton extends StatelessWidget {
   }
 }
 
+/// Telefon yazılırken: yalnız rakam, en fazla 11 hane. Yapıştırılan
+/// `+90 5xx` başındaki 90'ı atar. Gönderimdeki düzeltme `doaPhone`'da kalır.
+class DoaPhoneFormatter extends TextInputFormatter {
+  const DoaPhoneFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var d = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (d.startsWith('90') && d.length >= 12) d = d.substring(2);
+    if (d.length > 11) d = d.substring(0, 11);
+    if (d == newValue.text) return newValue;
+    return TextEditingValue(
+      text: d,
+      selection: TextSelection.collapsed(offset: d.length),
+    );
+  }
+}
+
+/// Doğru numara: `05` ile başlayan 11 hane. Yeşil tik ve önizleme yalnız bunda.
+bool doaPhoneValid(String raw) {
+  final d = raw.replaceAll(RegExp(r'\D'), '');
+  return d.length == 11 && d.startsWith('05');
+}
+
+/// Arama anahtarı: `İ` ve `I` düz `i` olur, sonra küçük harf. Dart'ın
+/// `toLowerCase`'i `İ`yi `i̇` (noktalı) yapar; `ista` İstanbul'u bulmaz.
+String doaSearchKey(String s) =>
+    s.trim().replaceAll('İ', 'i').replaceAll('I', 'i').toLowerCase();
+
+/// Seçici süzgeci. İl, ilçe ve mahalle aynı kutuyu kullanır.
+List<T> doaPickerFilter<T>(
+  List<T> options,
+  String Function(T) label,
+  String query,
+) {
+  final q = doaSearchKey(query);
+  if (q.isEmpty) return options;
+  return options.where((o) => doaSearchKey(label(o)).contains(q)).toList();
+}
+
 /// Aranabilir seçim listesi (alt sayfa). İşletme türü, il, ilçe, mahalle.
 Future<T?> showDoaPicker<T>(
   BuildContext context, {
@@ -683,12 +726,7 @@ class _DoaPickerSheetState<T> extends State<_DoaPickerSheet<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _q.trim().toLowerCase();
-    final rows = q.isEmpty
-        ? widget.options
-        : widget.options
-              .where((o) => widget.label(o).toLowerCase().contains(q))
-              .toList();
+    final rows = doaPickerFilter(widget.options, widget.label, _q);
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.7,
