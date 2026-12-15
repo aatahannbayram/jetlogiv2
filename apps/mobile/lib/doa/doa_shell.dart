@@ -15,6 +15,7 @@ import 'doa_controller.dart';
 import 'doa_models.dart';
 import 'doa_tracking.dart';
 import 'doa_ui.dart';
+import 'doa_visits.dart';
 import 'doa_wizard.dart';
 
 const _supportPhone = '08504802566';
@@ -246,6 +247,20 @@ class DoaHomePage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
         ],
+        if (ctrl.visitsMissingPhoto.isNotEmpty) ...[
+          GestureDetector(
+            key: const Key('doa-missing-photos'),
+            onTap: () => _openVisits(context),
+            child: DoaCallout(
+              icon: LucideIcons.camera,
+              tone: DgTone.warn,
+              title:
+                  '${ctrl.visitsMissingPhoto.length} ziyarette tabela fotoğrafı eksik',
+              text: 'Eklemek için dokun. Ziyaretten sonraki 7 gün açık.',
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (action.isNotEmpty) ...[
           DoaSectionLabel(
             'Senden bekleyenler',
@@ -280,9 +295,35 @@ class DoaHomePage extends ConsumerWidget {
               child: DoaAppCard(app: app),
             ),
         ],
+        if (ctrl.visitHistory.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          DoaSectionLabel(
+            'Ziyaretlerim',
+            trailing: GestureDetector(
+              key: const Key('doa-visits-all'),
+              onTap: () => _openVisits(context),
+              child: Text(
+                'Tümü',
+                style: Dg.ui(
+                  size: 13,
+                  weight: FontWeight.w700,
+                  color: Dg.highlight,
+                ),
+              ),
+            ),
+          ),
+          for (final v in ctrl.visitHistory.take(3))
+            StaggerIn(
+              index: i++,
+              child: DoaVisitCard(visit: v),
+            ),
+        ],
       ],
     );
   }
+
+  void _openVisits(BuildContext context) => Navigator.of(context)
+      .push(DgPageRoute<void>(builder: (_) => const DoaVisitHistoryScreen()));
 }
 
 /// Karşılama kartı: kimsin, bugün ne bekliyor, tek ana eylem.

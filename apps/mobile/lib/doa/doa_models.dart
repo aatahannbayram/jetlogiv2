@@ -822,3 +822,81 @@ String formatMobile(String raw) {
 }
 
 String _digits(String raw) => raw.replaceAll(RegExp(r'\D'), '');
+
+/// Ziyaret sonucu (`config.options.visitResult`, 1.20.0).
+typedef DoaVisitResult = ({
+  String code,
+  String label,
+  bool requiresReason,
+  bool requiresPhoto,
+});
+
+/// Üyelik yapılamama nedeni (`config.options.visitReason`, 1.20.0).
+/// Kilit (`lockType`, `lockDays`) panel bilgisidir, sahada engellemez.
+typedef DoaVisitReason = ({
+  String code,
+  String label,
+  bool requiresRevisit,
+  bool requiresNote,
+  bool requiresPhoto,
+  String lockType,
+  int? lockDays,
+});
+
+/// Ziyaret geçmişi satırı (`GET courier-doa/visits`, `DoaVisit`).
+class DoaVisitRecord {
+  const DoaVisitRecord({
+    required this.id,
+    required this.signName,
+    required this.visitedAt,
+    this.resultCode,
+    this.resultLabel,
+    this.reasonCode,
+    this.reasonLabel,
+    this.note,
+    this.revisitAt,
+    this.photoCount = 0,
+    this.photoRequired = false,
+    this.photoMissing = false,
+  });
+
+  factory DoaVisitRecord.fromJson(Map<String, dynamic> j) {
+    String? text(String k) {
+      final v = j[k];
+      return v is String && v.trim().isNotEmpty ? v.trim() : null;
+    }
+
+    return DoaVisitRecord(
+      id: '${j['id'] ?? ''}',
+      signName: text('signName') ?? '',
+      visitedAt: DateTime.tryParse('${j['visitedAt']}')?.toLocal(),
+      resultCode: text('resultCode') ?? text('outcomeCode'),
+      resultLabel: text('resultLabel') ?? text('outcomeLabel'),
+      reasonCode: text('reasonCode'),
+      reasonLabel: text('reasonLabel'),
+      note: text('note'),
+      revisitAt: DateTime.tryParse('${j['revisitAt']}')?.toLocal(),
+      photoCount: (j['photoCount'] as num?)?.toInt() ?? 0,
+      photoRequired: j['photoRequired'] == true,
+      photoMissing: j['photoMissing'] == true,
+    );
+  }
+
+  final String id;
+  final String signName;
+  final DateTime? visitedAt;
+  final String? resultCode;
+  final String? resultLabel;
+  final String? reasonCode;
+  final String? reasonLabel;
+  final String? note;
+  final DateTime? revisitAt;
+  final int photoCount;
+  final bool photoRequired;
+  final bool photoMissing;
+
+  /// Sunucu ziyaretten sonraki 7 gün fotoğraf kabul eder.
+  bool get photoWindowOpen =>
+      visitedAt == null ||
+      DateTime.now().difference(visitedAt!) < const Duration(days: 7);
+}

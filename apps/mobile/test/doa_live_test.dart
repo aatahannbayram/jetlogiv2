@@ -772,7 +772,12 @@ void main() {
     await ctrl.refresh();
     await ctrl.flushPendingVisits();
     expect(store.pendingVisits, isEmpty);
-    expect(server.calls.where((c) => c.path.endsWith('/visits')), isEmpty);
+    expect(
+      server.calls.where(
+        (c) => c.method == 'POST' && c.path.endsWith('/visits'),
+      ),
+      isEmpty,
+    );
     expect(ctrl.takeError(), contains('48 saat'));
     ctrl.dispose();
   });

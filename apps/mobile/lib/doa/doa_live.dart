@@ -193,6 +193,105 @@ class DoaLive {
           ];
   }
 
+  /// Ziyaret sonuçları (`config.options.visitResult`, 1.20.0). Sabit liste
+  /// yok: katalog yoksa boş döner ve eski ekran ([visitOutcomes]) kalır.
+  static List<DoaVisitResult> visitResults(Map<String, dynamic>? config) {
+    final options = config?['options'];
+    return [
+      if (options is Map)
+        for (final row in DoaApi.maps(options['visitResult']))
+          if ('${row['code'] ?? ''}'.isNotEmpty)
+            (
+              code: '${row['code']}',
+              label: '${row['label'] ?? row['code']}',
+              requiresReason: row['requiresReason'] == true,
+              requiresPhoto: row['requiresPhoto'] == true,
+            ),
+    ];
+  }
+
+  /// Üyelik yapılamama nedenleri (`config.options.visitReason`, 1.20.0).
+  static List<DoaVisitReason> visitReasons(Map<String, dynamic>? config) {
+    final options = config?['options'];
+    return [
+      if (options is Map)
+        for (final row in DoaApi.maps(options['visitReason']))
+          if ('${row['code'] ?? ''}'.isNotEmpty)
+            (
+              code: '${row['code']}',
+              label: '${row['label'] ?? row['code']}',
+              requiresRevisit: row['requiresRevisit'] == true,
+              requiresNote: row['requiresNote'] == true,
+              requiresPhoto: row['requiresPhoto'] == true,
+              lockType: '${row['lockType'] ?? 'NONE'}',
+              lockDays: (row['lockDays'] as num?)?.toInt(),
+            ),
+    ];
+  }
+
+  /// Sunucunun kabul ettiği tabela fotoğrafı türleri ve sınırı.
+  static const visitPhotoMaxBytes = 10 * 1024 * 1024;
+  static const _visitPhotoTypes = {
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'webp': 'image/webp',
+    'heic': 'image/heic',
+    'heif': 'image/heif',
+  };
+
+  /// Tabela fotoğrafını yükler. Tür ve boyut önce telefonda denetlenir;
+  /// uymayan dosya sunucuya gitmez. Güncel ziyareti döndürür.
+  Future<DoaVisitRecord?> uploadVisitPhoto({
+    required String visitId,
+    required String path,
+    required String idempotencyKey,
+    DateTime? capturedAt,
+    double? lat,
+    double? lng,
+  }) async {
+    final name = path.split(RegExp(r'[/\\]')).last.toLowerCase();
+    final dot = name.lastIndexOf('.');
+    final ext = dot < 0 ? '' : name.substring(dot + 1);
+    // Kamera yolunda uzantı olmayabilir (tarayıcıda blob): JPEG sayılır.
+    final type = ext.isEmpty ? 'image/jpeg' : _visitPhotoTypes[ext];
+    // Telefonda yakalanan ret kalıcıdır: sunucunun döneceği kodla atılır,
+    // "internet yok" sanılıp kuyruğa girmez.
+    if (type == null) {
+      throw DoaApiException('FILE_TYPE_NOT_ALLOWED', statusCode: 415);
+    }
+    final bytes = await readBytes(path);
+    if (bytes.isEmpty) throw DoaApiException('FILE_EMPTY', statusCode: 400);
+    if (bytes.length > visitPhotoMaxBytes) {
+      throw DoaApiException('FILE_TOO_LARGE', statusCode: 413);
+    }
+    final visit = await api.uploadVisitPhoto(
+      visitId: visitId,
+      bytes: bytes,
+      filename: 'tabela.${ext.isEmpty ? 'jpg' : ext}',
+      contentType: type,
+      idempotencyKey: idempotencyKey,
+      capturedAt: capturedAt,
+      latitude: lat,
+      longitude: lng,
+    );
+    return visit['id'] == null ? null : DoaVisitRecord.fromJson(visit);
+  }
+
+  /// Ziyaret geçmişi (bir sayfa).
+  Future<({List<DoaVisitRecord> items, String? next})> visitHistory({
+    String? cursor,
+  }) async {
+    final page = await api.visits(cursor: cursor);
+    return (
+      items: [
+        for (final row in page.items)
+          if (row['id'] != null) DoaVisitRecord.fromJson(row),
+      ],
+      next: page.next,
+    );
+  }
+
   /// Başvurularım + açık düzeltmeler (düzeltme gerekçeleri listede görünsün).
   Future<List<DoaApplication>> list() async {
     final page = await api.applications();
@@ -253,6 +352,8 @@ class DoaLive {
     String outcomeCode, {
     required String visitedAt,
     String? note,
+    String? reasonCode,
+    DateTime? revisitAt,
   }) {
     final located = d.lat != null && d.lng != null && d.locationSource != null;
     return {
@@ -268,6 +369,8 @@ class DoaLive {
         if (located) 'locationSourceCode': d.locationSource,
       },
       'outcomeCode': outcomeCode,
+      'reasonCode': ?reasonCode,
+      'revisitAt': ?revisitAt?.toUtc().toIso8601String(),
       'visitedAt': visitedAt,
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       if (located) 'latitude': d.lat,

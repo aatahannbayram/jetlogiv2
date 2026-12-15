@@ -7,6 +7,13 @@ import 'package:path_provider/path_provider.dart';
 import '../scan.dart';
 import 'doa_models.dart';
 
+/// İnternet bekleyen ziyaret ve varsa tabela fotoğrafı.
+typedef DoaPendingVisit = ({
+  String key,
+  Map<String, Object?> body,
+  Map<String, Object?>? photo,
+});
+
 /// DOA taslakları kurye kuyruğundan ayrı durur. Native'de tek JSON dosyası,
 /// testte ve tarayıcıda bellek.
 class DoaStore {
@@ -17,7 +24,11 @@ class DoaStore {
 
   /// Gönderilemeyen başvurusuz ziyaretler (`POST courier-doa/visits`):
   /// anahtar ve gövde. İnternet gelince aynı anahtarla gönderilir.
-  final List<({String key, Map<String, Object?> body})> pendingVisits = [];
+  ///
+  /// [photo] tabela fotoğrafıdır (1.20.0): `path`, `key`, `capturedAt`,
+  /// `lat`, `lng` ve ziyaret kaydedildiyse `visitId`. Sıra hep aynı: önce
+  /// ziyaret, `visit.id` gelince fotoğraf.
+  final List<DoaPendingVisit> pendingVisits = [];
   bool _loaded = false;
 
   Future<void> load() async {
@@ -37,6 +48,9 @@ class DoaStore {
                   (
                     key: e['key'] as String,
                     body: (e['body'] as Map).cast<String, Object?>(),
+                    photo: e['photo'] is Map
+                        ? (e['photo'] as Map).cast<String, Object?>()
+                        : null,
                   ),
             ]);
         }
@@ -72,11 +86,46 @@ class DoaStore {
     await _flush();
   }
 
-  Future<void> addPendingVisit(String key, Map<String, Object?> body) async {
-    pendingVisits
-      ..removeWhere((v) => v.key == key)
-      ..add((key: key, body: body));
+  Future<void> addPendingVisit(
+    String key,
+    Map<String, Object?> body, {
+    Map<String, Object?>? photo,
+  }) async {
+    final i = pendingVisits.indexWhere((v) => v.key == key);
+    final entry = (key: key, body: body, photo: photo);
+    if (i >= 0) {
+      pendingVisits[i] = entry;
+    } else {
+      pendingVisits.add(entry);
+    }
     await _flushVisits();
+  }
+
+  /// Bekleyen fotoğrafı uygulama klasörüne kopyalar: kamera önbelleği
+  /// temizlense de internet gelince yüklenebilsin. Kopyalanamazsa aynı yol.
+  Future<String> keepVisitPhoto(String path) async {
+    if (memoryOnly || inWidgetTest || kIsWeb) return path;
+    try {
+      final dir = Directory(
+        '${(await getApplicationSupportDirectory()).path}/doa_visit_photos',
+      );
+      await dir.create(recursive: true);
+      final name = path.split(Platform.pathSeparator).last;
+      final copy = await File(path)
+          .copy('${dir.path}/${DateTime.now().microsecondsSinceEpoch}_$name');
+      return copy.path;
+    } catch (_) {
+      return path;
+    }
+  }
+
+  /// Yüklenen ya da düşen fotoğrafın kopyasını siler.
+  Future<void> dropVisitPhoto(String? path) async {
+    if (path == null || memoryOnly || inWidgetTest || kIsWeb) return;
+    if (!path.contains('doa_visit_photos')) return;
+    try {
+      await File(path).delete();
+    } catch (_) {}
   }
 
   Future<void> removePendingVisit(String key) async {
@@ -90,7 +139,8 @@ class DoaStore {
       final file = await _visitsFile();
       await file.writeAsString(
         jsonEncode([
-          for (final v in pendingVisits) {'key': v.key, 'body': v.body},
+          for (final v in pendingVisits)
+            {'key': v.key, 'body': v.body, 'photo': ?v.photo},
         ]),
       );
     } catch (_) {}

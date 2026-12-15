@@ -32,6 +32,8 @@ class DoaController extends ChangeNotifier {
     final types = DoaLive.businessTypes(config);
     if (types.isNotEmpty) businessTypes = types;
     visitOutcomes = DoaLive.visitOutcomes(config);
+    visitResults = DoaLive.visitResults(config);
+    visitReasons = DoaLive.visitReasons(config);
     unawaited(refresh());
   }
 
@@ -137,6 +139,7 @@ class DoaController extends ChangeNotifier {
     final l = live;
     if (l != null) {
       unawaited(flushPendingVisits());
+      unawaited(loadVisitHistory());
       try {
         _remote = await l.list();
       } on DoaApiException catch (e) {
@@ -222,6 +225,8 @@ class DoaController extends ChangeNotifier {
   }
 
   Future<void> _closeVisit(DoaDraft d, String message) async {
+    _visitAwaitingPhoto = null;
+    visitFieldError = null;
     await _repo.store.remove(d.clientId);
     draft = null;
     notice = message;
@@ -230,27 +235,66 @@ class DoaController extends ChangeNotifier {
   bool _flushing = false;
 
   /// Bekleyen ziyaretleri aynı anahtarla gönderir. Sunucu aynı anahtar +
-  /// gövdeyi ilk yanıtla döndürdüğü için çift kayıt oluşmaz.
+  /// gövdeyi ilk yanıtla döndürdüğü için çift kayıt oluşmaz. Fotoğraflı
+  /// kayıtta sıra: önce ziyaret, `visit.id` gelince fotoğraf.
   Future<void> flushPendingVisits() async {
     final l = live;
     if (l == null || _flushing) return;
     _flushing = true;
     var dropped = 0;
+    var sentPhoto = false;
     try {
       for (final v in List.of(_repo.store.pendingVisits)) {
+        final photo = v.photo;
+        var visitId = photo?['visitId'] as String?;
         final at = DateTime.tryParse('${v.body['visitedAt']}');
-        if (at == null ||
-            DateTime.now().toUtc().difference(at) > _visitMaxAge) {
+        // Ziyaret 48 saat, fotoğraf ziyaretten sonra 7 gün kabul edilir.
+        final maxAge = visitId == null ? _visitMaxAge : _visitPhotoWindow;
+        if (at == null || DateTime.now().toUtc().difference(at) > maxAge) {
           dropped++;
+          await _repo.store.dropVisitPhoto(photo?['path'] as String?);
           await _repo.store.removePendingVisit(v.key);
           continue;
         }
         try {
-          await l.api.createVisit(v.body, idempotencyKey: v.key);
+          if (visitId == null) {
+            final visit = await l.api.createVisit(
+              v.body,
+              idempotencyKey: v.key,
+            );
+            visitId = visit['id'] as String?;
+            if (photo == null || visitId == null) {
+              await _repo.store.removePendingVisit(v.key);
+              continue;
+            }
+            // Ziyaret gitti; fotoğraf kalırsa bir daha ziyaret gönderilmez.
+            await _repo.store.addPendingVisit(
+              v.key,
+              v.body,
+              photo: {...photo, 'visitId': visitId},
+            );
+          }
+          if (photo != null) {
+            await l.uploadVisitPhoto(
+              visitId: visitId,
+              path: '${photo['path']}',
+              idempotencyKey: '${photo['key']}',
+              capturedAt: DateTime.tryParse('${photo['capturedAt']}'),
+              lat: (photo['lat'] as num?)?.toDouble(),
+              lng: (photo['lng'] as num?)?.toDouble(),
+            );
+            sentPhoto = true;
+            await _repo.store.dropVisitPhoto(photo['path'] as String?);
+          }
           await _repo.store.removePendingVisit(v.key);
         } on DoaApiException catch (e) {
           if (e.retryable) break; // Hâlâ bağlantı yok: sonra.
-          // Kalıcı ret: tekrar denemek işe yaramaz.
+          // Kalıcı ret: tekrar denemek işe yaramaz. Ziyaret kaydedildiyse
+          // fotoğraf geçmişte "Fotoğraf ekle" ile yeniden çekilir.
+          await _repo.store.dropVisitPhoto(photo?['path'] as String?);
+          await _repo.store.removePendingVisit(v.key);
+        } catch (_) {
+          // Dosya okunamadı: ziyaret gittiyse geçmişten yeniden çekilir.
           await _repo.store.removePendingVisit(v.key);
         }
       }
@@ -260,7 +304,274 @@ class DoaController extends ChangeNotifier {
     if (dropped > 0) {
       lastError = '$dropped ziyaret 48 saatten eski olduğu için gönderilemedi.';
     }
+    if (sentPhoto) unawaited(loadVisitHistory());
     notifyListeners();
+  }
+
+  // ---- Ziyaret edildi, üyelik yapılamadı (1.20.0) ----
+
+  /// `config.options.visitResult`. Boşsa sunucu 1.20.0 öncesi: eski ekran.
+  List<DoaVisitResult> visitResults = const [];
+
+  /// `config.options.visitReason`. Sabit liste yok.
+  List<DoaVisitReason> visitReasons = const [];
+
+  /// Sunucu fotoğrafı ziyaretten sonraki 7 gün kabul eder.
+  static const _visitPhotoWindow = Duration(days: 7);
+
+  static const noMembershipCode = 'NO_MEMBERSHIP';
+
+  DoaVisitResult? get noMembership =>
+      visitResults.where((r) => r.code == noMembershipCode).firstOrNull;
+
+  /// Yeni ekran yalnız katalogda sonuç ve neden listesi varsa açılır.
+  bool get noMembershipReady => noMembership != null && visitReasons.isNotEmpty;
+
+  /// Fotoğraf istenir mi: sonuç ya da neden ister.
+  bool visitPhotoRequired(DoaVisitReason? reason) =>
+      (noMembership?.requiresPhoto ?? false) ||
+      (reason?.requiresPhoto ?? false);
+
+  /// Sunucunun 422'de işaret ettiği alan (`visitReason`, `revisitAt`,
+  /// `note`) ya da `photo`. Ekran mesajı alanın altında basar.
+  ({String field, String message})? visitFieldError;
+
+  /// Ziyaret kaydedildi ama fotoğraf kalıcı hata verdi: bir sonraki
+  /// "Kaydet" yalnız fotoğrafı yükler, ziyareti ikinci kez açmaz.
+  ({String clientId, String visitId})? _visitAwaitingPhoto;
+
+  /// Üyelik yapılamadı: önce ziyaret, `visit.id` gelince tabela fotoğrafı.
+  /// İnternet yoksa ikisi birlikte bekler. True dönerse kayıt tamam ve
+  /// [notice] kuryeye gösterilecek cümledir.
+  Future<bool> recordNoMembership({
+    required DoaVisitReason reason,
+    String? note,
+    DateTime? revisitAt,
+    String? photoPath,
+  }) async {
+    final d = draft;
+    visitFieldError = null;
+    final missing = _noMembershipMissing(
+      d,
+      reason: reason,
+      note: note,
+      revisitAt: revisitAt,
+      photoPath: photoPath,
+    );
+    if (missing != null) {
+      visitFieldError = missing;
+      notifyListeners();
+      return false;
+    }
+    final draftNow = d!;
+    final body = DoaLive.visitBody(
+      draftNow,
+      noMembershipCode,
+      visitedAt: DateTime.now().toUtc().toIso8601String(),
+      note: note,
+      reasonCode: reason.code,
+      revisitAt: reason.requiresRevisit ? revisitAt : null,
+    );
+    final l = live;
+    if (l == null) {
+      await _closeVisit(draftNow, 'Ziyaret kaydedildi.');
+      return true;
+    }
+    final photo = photoPath == null
+        ? null
+        : <String, Object?>{
+            'path': photoPath,
+            'key': Vault.newUuid(),
+            'capturedAt': DateTime.now().toUtc().toIso8601String(),
+            'lat': ?draftNow.lat,
+            'lng': ?draftNow.lng,
+          };
+    final key = Vault.newUuid();
+    busy = true;
+    notifyListeners();
+    try {
+      final awaiting = _visitAwaitingPhoto;
+      var visitId = awaiting?.clientId == draftNow.clientId
+          ? awaiting!.visitId
+          : null;
+      if (visitId == null) {
+        try {
+          final visit = await l.api.createVisit(body, idempotencyKey: key);
+          visitId = visit['id'] as String?;
+        } on DoaApiException catch (e) {
+          if (e.retryable) {
+            await _queueVisit(key, body, photo);
+            await _closeVisit(
+              draftNow,
+              photo == null
+                  ? 'İnternet yok. Ziyaret telefonda kayıtlı, bağlantı gelince gönderilecek.'
+                  : 'İnternet yok. Ziyaret ve fotoğraf telefonda kayıtlı, bağlantı gelince gönderilecek.',
+            );
+            return true;
+          }
+          visitFieldError = (
+            field: switch (e.fieldCode) {
+              'visitReason' || 'revisitAt' || 'note' => e.fieldCode!,
+              _ => 'form',
+            },
+            message: e.message,
+          );
+          return false;
+        }
+      }
+      if (photo == null || visitId == null) {
+        await _closeVisit(draftNow, 'Ziyaret kaydedildi.');
+        return true;
+      }
+      _visitAwaitingPhoto = (clientId: draftNow.clientId, visitId: visitId);
+      try {
+        await l.uploadVisitPhoto(
+          visitId: visitId,
+          path: photoPath!,
+          idempotencyKey: '${photo['key']}',
+          capturedAt: DateTime.tryParse('${photo['capturedAt']}'),
+          lat: draftNow.lat,
+          lng: draftNow.lng,
+        );
+      } on DoaApiException catch (e) {
+        if (e.retryable) {
+          await _queueVisit(key, body, {...photo, 'visitId': visitId});
+          await _closeVisit(
+            draftNow,
+            'Ziyaret kaydedildi. Fotoğraf internet gelince gönderilecek.',
+          );
+          return true;
+        }
+        // Ziyaret kayıtlı; fotoğraf olmadan akış bitmez. Yeniden çekilir.
+        visitFieldError = (field: 'photo', message: e.message);
+        return false;
+      }
+      await _closeVisit(draftNow, 'Ziyaret ve tabela fotoğrafı kaydedildi.');
+      unawaited(loadVisitHistory());
+      return true;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Telefonda yakalanan eksik. Sunucu fotoğrafsız kaydı reddetmez;
+  /// engel burada.
+  ({String field, String message})? _noMembershipMissing(
+    DoaDraft? d, {
+    required DoaVisitReason reason,
+    String? note,
+    DateTime? revisitAt,
+    String? photoPath,
+  }) {
+    if (d == null || d.signName.trim().isEmpty) {
+      return (field: 'signName', message: 'Tabela adını yaz.');
+    }
+    if (!visitReasons.any((r) => r.code == reason.code)) {
+      return (field: 'visitReason', message: 'Nedeni seç.');
+    }
+    if (reason.requiresRevisit && revisitAt == null) {
+      return (field: 'revisitAt', message: 'Tekrar ziyaret gününü seç.');
+    }
+    if (reason.requiresNote && (note == null || note.trim().isEmpty)) {
+      return (field: 'note', message: 'Kısa bir not yaz.');
+    }
+    if (visitPhotoRequired(reason) && photoPath == null) {
+      return (field: 'photo', message: 'Tabelanın fotoğrafını çek.');
+    }
+    return null;
+  }
+
+  Future<void> _queueVisit(
+    String key,
+    Map<String, Object?> body,
+    Map<String, Object?>? photo,
+  ) async {
+    final kept = photo == null
+        ? null
+        : {
+            ...photo,
+            'path': await _repo.store.keepVisitPhoto('${photo['path']}'),
+          };
+    await _repo.store.addPendingVisit(key, body, photo: kept);
+  }
+
+  // ---- Ziyaret geçmişi ----
+
+  List<DoaVisitRecord> visitHistory = const [];
+  String? _visitHistoryNext;
+  bool visitHistoryLoading = false;
+  String? visitHistoryError;
+
+  bool get visitHistoryHasMore => _visitHistoryNext != null;
+
+  /// Fotoğrafı eksik ve hâlâ eklenebilir ziyaretler.
+  List<DoaVisitRecord> get visitsMissingPhoto => [
+    for (final v in visitHistory)
+      if (v.photoMissing && v.photoWindowOpen) v,
+  ];
+
+  /// İlk sayfa ya da [more] ile sonraki sayfa.
+  Future<void> loadVisitHistory({bool more = false}) async {
+    final l = live;
+    if (l == null || visitHistoryLoading) return;
+    if (more && _visitHistoryNext == null) return;
+    visitHistoryLoading = true;
+    visitHistoryError = null;
+    notifyListeners();
+    try {
+      final page = await l.visitHistory(
+        cursor: more ? _visitHistoryNext : null,
+      );
+      visitHistory = more ? [...visitHistory, ...page.items] : page.items;
+      _visitHistoryNext = page.next;
+    } on DoaApiException catch (e) {
+      visitHistoryError = e.message;
+    } catch (_) {
+      visitHistoryError = 'Ziyaretler yüklenemedi.';
+    } finally {
+      visitHistoryLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Geçmişten "Fotoğraf ekle". Hata cümlesi döner, başarıda null.
+  Future<String?> addVisitPhoto(DoaVisitRecord visit, String path) async {
+    final l = live;
+    if (l == null) return null;
+    try {
+      final fresh = await l.uploadVisitPhoto(
+        visitId: visit.id,
+        path: path,
+        idempotencyKey: Vault.newUuid(),
+        capturedAt: DateTime.now(),
+      );
+      visitHistory = [
+        for (final v in visitHistory)
+          v.id == visit.id
+              ? fresh ??
+                    DoaVisitRecord(
+                      id: v.id,
+                      signName: v.signName,
+                      visitedAt: v.visitedAt,
+                      resultCode: v.resultCode,
+                      resultLabel: v.resultLabel,
+                      reasonCode: v.reasonCode,
+                      reasonLabel: v.reasonLabel,
+                      note: v.note,
+                      revisitAt: v.revisitAt,
+                      photoCount: v.photoCount + 1,
+                      photoRequired: v.photoRequired,
+                    )
+              : v,
+      ];
+      notifyListeners();
+      return null;
+    } on DoaApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Fotoğraf okunamadı. Yeniden çek.';
+    }
   }
 
   /// Testte konum okuyucusu değiştirilir.
@@ -274,6 +585,8 @@ class DoaController extends ChangeNotifier {
     draft = DoaDraft(taxIdType: DoaTaxIdType.vkn);
     unawaited(flushPendingVisits());
     notice = null;
+    visitFieldError = null;
+    _visitAwaitingPhoto = null;
     missingFields = const [];
     warnings = const [];
     nearbyOpen = const [];
@@ -815,8 +1128,18 @@ class DoaController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _saveTimer?.cancel();
     _nearbyTimer?.cancel();
     super.dispose();
+  }
+
+  bool _disposed = false;
+
+  /// Arka plandaki yükleme (geçmiş, bekleyen ziyaret) oturum kapanınca
+  /// biterse sessiz kalır.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 }

@@ -89,6 +89,55 @@ class DoaApi {
     return visit is Map ? Map<String, dynamic>.from(visit) : const {};
   });
 
+  /// Ziyaretlerim (yeni → eski, 30'ar). 1.20.0 ile neden ve fotoğraf
+  /// durumu: `reasonLabel`, `photoCount`, `photoRequired`, `photoMissing`.
+  Future<({List<Map<String, dynamic>> items, String? next})> visits({
+    String? cursor,
+  }) => _run(() async {
+    final res = await dio.get<dynamic>(
+      '$root/visits',
+      queryParameters: {'cursor': ?cursor, 'locale': 'tr'},
+    );
+    final data = _data(res);
+    return (items: maps(data['items']), next: data['nextCursor'] as String?);
+  });
+
+  /// Tabela fotoğrafı (1.20.0). Ziyaret kaydından sonra, dönen `visit.id`
+  /// ile. Aynı anahtar aynı fotoğrafı döndürür (ilk 201, tekrar 200).
+  /// Yanıttaki güncel ziyaret döner (yoksa boş).
+  Future<Map<String, dynamic>> uploadVisitPhoto({
+    required String visitId,
+    required List<int> bytes,
+    required String filename,
+    required String contentType,
+    required String idempotencyKey,
+    DateTime? capturedAt,
+    double? latitude,
+    double? longitude,
+  }) => _run(() async {
+    final form = FormData.fromMap({
+      'kindCode': 'SIGNBOARD',
+      'capturedAt': ?capturedAt?.toUtc().toIso8601String(),
+      if (latitude != null && longitude != null) ...{
+        'latitude': latitude,
+        'longitude': longitude,
+      },
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: filename,
+        contentType: DioMediaType.parse(contentType),
+      ),
+    });
+    final res = await dio.post<dynamic>(
+      '$root/visits/$visitId/photos',
+      data: form,
+      queryParameters: {'locale': 'tr'},
+      options: Options(headers: {'Idempotency-Key': idempotencyKey}),
+    );
+    final visit = _data(res)['visit'];
+    return visit is Map ? Map<String, dynamic>.from(visit) : const {};
+  });
+
   /// Vergi numarasıyla açık başvuru var mı. Kayıt yoksa null.
   /// Yanıt: `hasOpenApplication`, `myApplicationId` (yalnız başvuru bizimse).
   Future<({String? applicationId, bool isMine, String? message})?>
@@ -424,6 +473,13 @@ class DoaApiException implements Exception {
       'IDEMPOTENCY_KEY_REUSED' =>
         'Bu işlem daha önce farklı bir içerikle gönderildi.',
       'FILE_TOO_LARGE' => 'Dosya çok büyük. Tekrar çek.',
+      'FILE_EMPTY' => 'Fotoğraf okunamadı. Yeniden çek.',
+      'FILE_TYPE_NOT_ALLOWED' =>
+        'Bu dosya türü yüklenemez. Kamerayla yeniden çek.',
+      'DOA_VISIT_NOT_FOUND' => 'Ziyaret bulunamadı.',
+      'DOA_VISIT_PHOTO_LIMIT' => 'Bu ziyarete en fazla 5 fotoğraf eklenebilir.',
+      'DOA_VISIT_PHOTO_WINDOW_CLOSED' =>
+        'Ziyaretin üzerinden 7 gün geçti, fotoğraf eklenemez.',
       'REQUIREMENT_CODE_INVALID' => 'Bu belge türü bu başvuruda istenmiyor.',
       _ => 'İşlem tamamlanamadı ($code).',
     };

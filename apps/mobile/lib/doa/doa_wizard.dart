@@ -19,6 +19,7 @@ import 'doa_media.dart';
 import 'doa_models.dart';
 import 'doa_tracking.dart';
 import 'doa_ui.dart';
+import 'doa_visits.dart';
 
 /// Yeni işletme başvurusu: 8 kısa adım. Her adım tek bir işi sorar, neden
 /// sorduğunu söyler ve devam etmek için neyin eksik olduğunu açıkça yazar.
@@ -49,7 +50,11 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => const _VisitOutcomeSheet(),
+      // 1.20.0 kataloğu varsa yeni ekran (neden + tabela fotoğrafı);
+      // yoksa eski sonuç listesi aynen durur.
+      builder: (_) => ref.read(doaProvider).noMembershipReady
+          ? const DoaNoMembershipSheet()
+          : const _VisitOutcomeSheet(),
     );
     if (saved == null || !mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -181,7 +186,11 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
               key: const Key('doa-visit-only'),
               onPressed: _recordVisitOnly,
               icon: const Icon(LucideIcons.doorClosed, size: 18),
-              label: const Text('Başvuru alınmayacak, ziyareti kaydet'),
+              label: Text(
+                ctrl.noMembership?.label ??
+                    'Başvuru alınmayacak, ziyareti kaydet',
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
         ],
