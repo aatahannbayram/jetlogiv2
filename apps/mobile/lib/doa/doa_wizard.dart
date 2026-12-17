@@ -14,6 +14,7 @@ import '../ui/layout.dart';
 import '../ui/status.dart';
 import '../widgets.dart';
 import 'doa_controller.dart';
+import 'doa_dbys.dart';
 import 'doa_live.dart';
 import 'doa_media.dart';
 import 'doa_models.dart';
@@ -25,14 +26,17 @@ import 'doa_visits.dart';
 /// sorduğunu söyler ve devam etmek için neyin eksik olduğunu açıkça yazar.
 /// Taslak her değişiklikte kaydedilir; sihirbazdan çıkmak veri kaybettirmez.
 class DoaWizardScreen extends ConsumerStatefulWidget {
-  const DoaWizardScreen({super.key});
+  const DoaWizardScreen({super.key, this.initialStep = 0});
+
+  /// Açılış adımı. Uygulama hep 0'dan açar; test doğrudan adıma gider.
+  final int initialStep;
 
   @override
   ConsumerState<DoaWizardScreen> createState() => _DoaWizardScreenState();
 }
 
 class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
-  int _step = 0;
+  late int _step = widget.initialStep;
   bool _forward = true;
 
   DoaDraft? get _draft => ref.read(doaProvider).draft;
@@ -152,6 +156,11 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
       return text;
     }
 
+    // Alanın altındaki uyarı: sunucunun cümlesi, yoksa gönderimde sayılan eksik.
+    String? issue(String code, String fallback) =>
+        serverError(code) ??
+        (ctrl.missingFields.contains(code) ? fallback : null);
+
     // Açık başvuru bu kuryenin ise takip ekranına geç. Diğer hatalar alttan.
     final openId = ctrl.openApplicationId;
     final error = ctrl.lastError;
@@ -213,6 +222,9 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
             onChanged: _edit,
             types: ref.read(doaProvider).businessTypes,
             serverError: serverError,
+            observationOptions: ctrl.observationOptions,
+            observationIssue: (code) =>
+                issue(code, '${doaObservationLabel(code)} seçilmeli.'),
           ),
         ],
       ),
@@ -228,10 +240,37 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
         serverError: serverError,
       ),
       4 => _PhotoStep(draft: draft, onChanged: _edit),
-      5 => _DocStep(draft: draft, onChanged: _edit),
+      5 => _DocStep(
+        draft: draft,
+        onChanged: _edit,
+        identityIssue: issue(
+          'identityCard',
+          draft.identityTwoSided
+              ? 'Kimliğin ön ve arka yüzü ayrı fotoğraf olmalı.'
+              : 'Yetkili kimliği eksik.',
+        ),
+      ),
       6 => _EkbStep(draft: draft, onChanged: _edit),
       _ => _SummaryStep(draft: draft, onJump: _go),
     };
+    final mail = draft.email.trim();
+    final dbys = ctrl.dbys;
+    final showDbys =
+        dbys != null &&
+        _step >= 3 &&
+        draft.taxIdOk &&
+        mail.contains('@') &&
+        mail.contains('.');
+    final page = showDbys
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              body,
+              const SizedBox(height: 18),
+              DoaDbysCard(registration: dbys, draft: draft),
+            ],
+          )
+        : body;
     return PopScope(
       canPop: _step == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -271,7 +310,7 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(Dg.s20, 8, Dg.s20, 24),
-                    children: [body],
+                    children: [page],
                   ),
                 ),
               ),
@@ -343,6 +382,9 @@ List<String> _missing(DoaDraft d, int step) {
         d.taxIdType == DoaTaxIdType.tckn ? '11 haneli TCKN' : '10 haneli VKN',
       if (d.siteKind == null) 'merkez / şube',
       if (d.siteKind == DoaSiteKind.branch && empty(d.branchName)) 'şube adı',
+      for (final c in d.requiredObservations)
+        if ((d.observations[c] ?? '').isEmpty)
+          doaObservationLabel(c).toLowerCase(),
     ],
     2 => [
       if (empty(d.city)) 'il',
@@ -362,9 +404,8 @@ List<String> _missing(DoaDraft d, int step) {
       if (!d.files.containsKey(DoaSlot.storefrontEntrance)) 'giriş fotoğrafı',
     ],
     5 => [
-      if (d.firmType != null)
-        for (final s in requiredSlots(d.firmType!))
-          if (!d.files.containsKey(s)) slotLabel(s).toLowerCase(),
+      for (final s in d.requiredDocSlots)
+        if (!d.files.containsKey(s)) doaSlotTitle(s, d).toLowerCase(),
     ],
     6 => ['imzalı EK-B'],
     _ => [
@@ -582,6 +623,9 @@ class _FirmStep extends StatelessWidget {
 Map<DoaSlot, DoaAsset> _keep(DoaDraft draft, DoaFirmType type) {
   final allowed = {
     ...requiredSlots(type),
+    // Arka yüz, sunucu kimliği iki yüz isterse açılır; firma tipi değişse de
+    // kimlik yuvasıyla birlikte kalır.
+    if (draft.identityTwoSided) ...[DoaSlot.idCombined, DoaSlot.idBack],
     ...optionalSlots(type),
     DoaSlot.ekB,
     DoaSlot.branchList,
@@ -685,12 +729,19 @@ class _BusinessStep extends StatelessWidget {
     required this.onChanged,
     required this.types,
     this.serverError,
+    this.observationOptions = const {},
+    this.observationIssue,
   });
 
   final DoaDraft draft;
   final ValueChanged<DoaDraft> onChanged;
   final List<DoaOption> types;
   final String? Function(String code)? serverError;
+
+  /// Gözlem seçenekleri (`config.options`). Sorular yalnız
+  /// [DoaDraft.requiredObservations] içinde olanlar ve seçeneği gelenler.
+  final Map<String, List<DoaOption>> observationOptions;
+  final String? Function(String code)? observationIssue;
 
   @override
   Widget build(BuildContext context) {
@@ -822,8 +873,64 @@ class _BusinessStep extends StatelessWidget {
             ),
           ),
         ],
+        ..._observations(),
       ],
     );
+  }
+
+  /// Sunucunun bu işletme türü için zorunlu saydığı gözlemler. Seçenekler
+  /// katalogdan gelir; alan istenmiyorsa ya da listesi yoksa soru çıkmaz.
+  List<Widget> _observations() {
+    final asked = [
+      for (final code in draft.requiredObservations)
+        if ((observationOptions[code] ?? const []).isNotEmpty) code,
+    ];
+    if (asked.isEmpty) return const [];
+    return [
+      const SizedBox(height: 22),
+      Appear(
+        key: const Key('doa-observations'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'İşletmede gördüklerin',
+              style: Dg.ui(size: 16, weight: FontWeight.w800),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Bu işletme türü için zorunlu. Yetkiliye sor ya da gözle tahmin et.',
+              style: Dg.typeCaption(color: Dg.text2),
+            ),
+            for (final code in asked) ...[
+              _Label(doaObservationLabel(code)),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final o in observationOptions[code]!)
+                    DoaPill(
+                      key: Key('doa-obs-$code-${o.code}'),
+                      label: o.label,
+                      selected: draft.observations[code] == o.code,
+                      onTap: () => onChanged(
+                        draft.copyWith(
+                          observations: {...draft.observations, code: o.code},
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              _ServerNote(
+                (draft.observations[code] ?? '').isEmpty
+                    ? observationIssue?.call(code)
+                    : null,
+              ),
+            ],
+          ],
+        ),
+      ),
+    ];
   }
 }
 
@@ -1414,10 +1521,17 @@ class _PhotoCard extends StatelessWidget {
 }
 
 class _DocStep extends StatelessWidget {
-  const _DocStep({required this.draft, required this.onChanged});
+  const _DocStep({
+    required this.draft,
+    required this.onChanged,
+    this.identityIssue,
+  });
 
   final DoaDraft draft;
   final ValueChanged<DoaDraft> onChanged;
+
+  /// Kimlik eksik (`DOA_EVIDENCE_REQUIRED`, `identityCard`): yuvanın altında.
+  final String? identityIssue;
 
   @override
   Widget build(BuildContext context) {
@@ -1429,16 +1543,26 @@ class _DocStep extends StatelessWidget {
         text: 'Önce firma tipini seç.',
       );
     }
-    final required = requiredSlots(type);
+    final required = draft.requiredDocSlots;
     final slots = [...required, ...optionalSlots(type)];
     final done = required.where(draft.files.containsKey).length;
+    final twoSided = draft.identityTwoSided;
+    final frontDone = draft.files.containsKey(DoaSlot.idCombined);
+    final identityDone =
+        frontDone && (!twoSided || draft.files.containsKey(DoaSlot.idBack));
+    // Uyarı eksik yüzün altında: ön yoksa önde, ön varsa arkada.
+    final issueSlot = !identityDone && identityIssue != null
+        ? (twoSided && frontDone ? DoaSlot.idBack : DoaSlot.idCombined)
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DoaStepIntro(
           icon: LucideIcons.fileText,
           title: 'Evraklar',
-          text: type == DoaFirmType.sole
+          text: twoSided
+              ? 'Kimliğin ön ve arka yüzünü ayrı çek, önce ön yüz. Çok sayfalı evraka sayfa ekleyebilirsin.'
+              : type == DoaFirmType.sole
               ? 'Kimliğin ön ve arka yüzü aynı karede olmalı. Çok sayfalı evraka sayfa ekleyebilirsin.'
               : 'Tüzel evrak. Faaliyet belgesi opsiyonel. Çok sayfalı evraka sayfa ekleyebilirsin.',
         ),
@@ -1446,11 +1570,18 @@ class _DocStep extends StatelessWidget {
         const SizedBox(height: 14),
         for (final slot in slots)
           _DocCard(
+            key: Key('doa-doc-${slot.name}'),
             slot: slot,
             required: required.contains(slot),
             draft: draft,
             onChanged: onChanged,
-            allowExtraPages: slot != DoaSlot.extra,
+            // İki yüzlü kimlikte her yüz tek fotoğraf; sayfa eklenmez.
+            allowExtraPages:
+                slot != DoaSlot.extra &&
+                !(twoSided &&
+                    (slot == DoaSlot.idCombined || slot == DoaSlot.idBack)),
+            locked: slot == DoaSlot.idBack && !frontDone,
+            error: slot == issueSlot ? identityIssue : null,
           ),
         if (draft.extras.isNotEmpty)
           Padding(
@@ -1544,11 +1675,14 @@ class _EkbStep extends StatelessWidget {
 /// küçük PDF düğmesi. Yüklenince "Sayfa Ekle" çıkar.
 class _DocCard extends StatelessWidget {
   const _DocCard({
+    super.key,
     required this.slot,
     required this.required,
     required this.draft,
     required this.onChanged,
     this.allowExtraPages = false,
+    this.locked = false,
+    this.error,
   });
 
   final DoaSlot slot;
@@ -1557,10 +1691,16 @@ class _DocCard extends StatelessWidget {
   final ValueChanged<DoaDraft> onChanged;
   final bool allowExtraPages;
 
+  /// Sıra bekliyor (arka yüz, ön yüzden önce açılmaz).
+  final bool locked;
+
+  /// Sunucunun eksik uyarısı, kartın altında.
+  final String? error;
+
   @override
   Widget build(BuildContext context) {
     final file = draft.files[slot];
-    final hint = slotHint(slot);
+    final hint = locked ? 'Önce ön yüzü çek.' : doaSlotHint(slot, draft);
     final pages = allowExtraPages && file != null ? draft.extras.length : 0;
     final done = file != null;
     return Padding(
@@ -1574,8 +1714,12 @@ class _DocCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    slotLabel(slot),
-                    style: Dg.ui(size: 16, weight: FontWeight.w700),
+                    doaSlotTitle(slot, draft),
+                    style: Dg.ui(
+                      size: 16,
+                      weight: FontWeight.w700,
+                      color: locked ? Dg.text3 : null,
+                    ),
                   ),
                 ),
                 if (done)
@@ -1609,17 +1753,22 @@ class _DocCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: DgButton(
+                    key: Key('doa-capture-${slot.name}'),
                     label: 'Çek',
-                    icon: LucideIcons.camera,
+                    icon: locked ? LucideIcons.lock : LucideIcons.camera,
                     height: 48,
-                    tone: done ? DgButtonTone.secondary : DgButtonTone.primary,
-                    onPressed: () => _capture(
-                      context,
-                      slot: slot,
-                      draft: draft,
-                      onChanged: onChanged,
-                      camera: true,
-                    ),
+                    tone: done || locked
+                        ? DgButtonTone.secondary
+                        : DgButtonTone.primary,
+                    onPressed: locked
+                        ? null
+                        : () => _capture(
+                            context,
+                            slot: slot,
+                            draft: draft,
+                            onChanged: onChanged,
+                            camera: true,
+                          ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1628,17 +1777,27 @@ class _DocCard extends StatelessWidget {
                   child: DgButton.icon(
                     icon: LucideIcons.paperclip,
                     height: 48,
-                    onPressed: () => _capture(
-                      context,
-                      slot: slot,
-                      draft: draft,
-                      onChanged: onChanged,
-                      camera: false,
-                    ),
+                    onPressed: locked
+                        ? null
+                        : () => _capture(
+                            context,
+                            slot: slot,
+                            draft: draft,
+                            onChanged: onChanged,
+                            camera: false,
+                          ),
                   ),
                 ),
               ],
             ),
+            if (error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                error!,
+                key: Key('doa-doc-error-${slot.name}'),
+                style: Dg.typeCaption(color: Dg.bad),
+              ),
+            ],
             if (allowExtraPages && done) ...[
               const SizedBox(height: 8),
               DgButton(

@@ -20,6 +20,8 @@ const doaEvidenceCodes = <DoaSlot, String>{
   DoaSlot.storefrontEntrance: 'entrancePhoto',
   DoaSlot.taxPlate: 'taxCertificate',
   DoaSlot.idCombined: 'identityCard',
+  // Arka yüz ayrı yuvadır ama sunucuda aynı kodla ikinci dosyadır.
+  DoaSlot.idBack: 'identityCard',
   DoaSlot.signatureCircular: 'signatureCircular',
   DoaSlot.tradeRegistry: 'tradeRegistryGazette',
   DoaSlot.ekB: 'annexB',
@@ -31,7 +33,11 @@ const doaEvidenceCodes = <DoaSlot, String>{
 
 DoaSlot? doaSlotForCode(String code) {
   for (final e in doaEvidenceCodes.entries) {
-    if (e.value == code && e.key != DoaSlot.activityCertificate) return e.key;
+    if (e.value == code &&
+        e.key != DoaSlot.activityCertificate &&
+        e.key != DoaSlot.idBack) {
+      return e.key;
+    }
   }
   return null;
 }
@@ -66,6 +72,7 @@ DoaApplication doaFromServer(
   final loc = _m(a['location']);
   final company = _m(a['company']);
   final contact = _m(a['contact']);
+  final observations = _m(a['observations']);
   final correction = _m(a['correction']);
   final items = correctionItems.isNotEmpty
       ? correctionItems
@@ -112,6 +119,11 @@ DoaApplication doaFromServer(
     mobile: '${contact['phone'] ?? ''}',
     workPhone: '${contact['workPhone'] ?? ''}',
     email: '${contact['email'] ?? ''}',
+    observations: {
+      for (final c in doaObservationFields)
+        if (observations[c] is String && '${observations[c]}'.isNotEmpty)
+          c: observations[c] as String,
+    },
   );
   final timeline = [
     for (final t in DoaApi.maps(a['timeline']))
@@ -173,6 +185,48 @@ class DoaLive {
     for (final row in DoaApi.maps(config?['businessTypes']))
       (code: '${row['code']}', label: '${row['label'] ?? row['code']}'),
   ];
+
+  /// Gözlem soruları için seçenekler (`config.options.employeeRange` vb.).
+  /// Liste koda yazılmaz. "Alınamadı" (`NOT_OBTAINED`) yalnız çalışan
+  /// sayısında geçerli cevaptır; listede varsa orada kalır.
+  static Map<String, List<DoaOption>> observationOptions(
+    Map<String, dynamic>? config,
+  ) {
+    final options = config?['options'];
+    if (options is! Map) return const {};
+    return {
+      for (final field in doaObservationFields)
+        field: [
+          for (final row in DoaApi.maps(options[field]))
+            if ('${row['code'] ?? ''}'.isNotEmpty &&
+                (row['code'] != 'NOT_OBTAINED' || field == 'employeeRange'))
+              (
+                code: '${row['code']}',
+                label: row['code'] == 'NOT_OBTAINED'
+                    ? '${row['label'] ?? 'Alınamadı'}'
+                    : '${row['label'] ?? row['code']}',
+              ),
+        ],
+    };
+  }
+
+  /// DBYS ön kaydı (`config.dbysRegistration`, 1.21.0). Adres sunucudan
+  /// gelir, koda yazılmaz. Alan yoksa ya da adres boşsa null: düğme çıkmaz.
+  static DoaDbysRegistration? dbysRegistration(Map<String, dynamic>? config) {
+    final raw = config?['dbysRegistration'];
+    if (raw is! Map) return null;
+    final url = '${raw['url'] ?? ''}'.trim();
+    final uri = Uri.tryParse(url);
+    if (url.isEmpty || uri == null || !uri.hasScheme) return null;
+    return (
+      url: url,
+      openIn: '${raw['openIn'] ?? 'IN_APP_BROWSER'}',
+      steps: [
+        for (final step in raw['steps'] as List? ?? const [])
+          if ('$step'.trim().isNotEmpty) '$step'.trim(),
+      ],
+    );
+  }
 
   /// Başvurusuz ziyaret sonuçları (`config.options.visitOutcome`, APPLICATION
   /// hariç). Katalog yoksa sözleşmedeki varsayılanlar.
@@ -400,6 +454,11 @@ class DoaLive {
             ? d.branchName.trim()
             : null,
       },
+      if (d.observations.isNotEmpty)
+        'observations': {
+          for (final c in doaObservationFields)
+            if ((d.observations[c] ?? '').isNotEmpty) c: d.observations[c],
+        },
     },
     2 => {
       'location': {
@@ -497,12 +556,19 @@ class DoaLive {
 
   /// Kontrole gönderir. Önce gereksinimlere bakar; eksik varsa sunucunun
   /// kodlarıyla hata verir.
-  Future<DoaApplication> submit(DoaDraft d) async {
+  ///
+  /// [onRequirements] okunan gereksinimleri ekrana taşır: kimlik sayısı ya
+  /// da zorunlu gözlem bu arada değiştiyse yuvalar ve sorular güncellenir.
+  Future<DoaApplication> submit(
+    DoaDraft d, {
+    void Function(Map<String, dynamic> requirements)? onRequirements,
+  }) async {
     final id = d.remoteId;
     if (id == null) {
       throw DoaApiException('DOA_APPLICATION_NOT_FOUND');
     }
     final req = await api.requirements(id);
+    onRequirements?.call(req);
     final missing = [
       for (final v in DoaApi.maps(req['validationErrors']))
         if (v['fieldCode'] is String) v['fieldCode'] as String,
@@ -586,6 +652,10 @@ String doaFieldLabel(String code) => switch (code) {
   'dbysContactEmail' => 'yetkili e-postası',
   'isSoleProprietor' => 'firma tipi',
   'stampMissingReason' => 'kaşe açıklaması',
+  'identityCard' => 'yetkili kimliği',
+  'employeeRange' => 'çalışan sayısı',
+  'tableRange' => 'masa sayısı',
+  'areaRange' => 'işletme alanı',
   _ =>
     doaSlotForCode(code) != null
         ? slotLabel(doaSlotForCode(code)!).toLowerCase()

@@ -209,6 +209,9 @@ Map<String, Object?> _draftToJson(DoaDraft d) => {
   'evidenceKeys': d.evidenceKeys,
   'evidenceFingerprints': d.evidenceFingerprints,
   'evidenceCapturedAt': d.evidenceCapturedAt,
+  'identityMinCount': d.identityMinCount,
+  'observations': d.observations,
+  'requiredObservations': d.requiredObservations,
 };
 
 Map<String, String> _stringMap(Object? raw) {
@@ -287,5 +290,11 @@ DoaDraft _draftFromJson(Map<String, Object?> json) {
     evidenceKeys: _stringMap(json['evidenceKeys']),
     evidenceFingerprints: _stringMap(json['evidenceFingerprints']),
     evidenceCapturedAt: _stringMap(json['evidenceCapturedAt']),
+    identityMinCount: (json['identityMinCount'] as num?)?.toInt(),
+    observations: _stringMap(json['observations']),
+    requiredObservations: [
+      for (final c in json['requiredObservations'] as List? ?? const [])
+        if (c is String) c,
+    ],
   );
 }

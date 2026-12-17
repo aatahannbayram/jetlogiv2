@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'l10n.dart';
 import 'models.dart';
+import 'side_window.dart';
 
 Future<void> dialNumber(BuildContext context, String? phone) async {
   final raw = (phone ?? '').replaceAll(RegExp(r'[^\d+]'), '');
@@ -23,6 +24,38 @@ Future<void> dialNumber(BuildContext context, String? phone) async {
   if (!ok && context.mounted) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(context.l10n.callOpening)));
+  }
+}
+
+/// Testte değiştirilir: açılan adres ve kip yakalanır.
+@visibleForTesting
+Future<bool> Function(Uri uri, LaunchMode mode) launchUrlImpl = (uri, mode) =>
+    launchUrl(uri, mode: mode);
+
+/// Testte değiştirilir: web'deki yan pencere çağrısı yakalanır.
+@visibleForTesting
+bool Function(String url) sideWindowImpl = openSideWindow;
+
+/// Adresi uygulama içi tarayıcıda açar: Android'de Chrome Custom Tabs, iOS'ta
+/// SFSafariViewController. Sayfa uygulamanın içine gömülmez (iframe yok).
+/// Web'de ekranın sağ yarısında ayrı pencere; engellenirse yeni sekme.
+/// Açılamazsa false.
+Future<bool> openInAppBrowser(String url) =>
+    openInAppBrowserFor(url, web: kIsWeb);
+
+@visibleForTesting
+Future<bool> openInAppBrowserFor(String url, {required bool web}) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.hasScheme) return false;
+  try {
+    // Pencere dokunuşla aynı anda açılmalı: önünde await olmamalı.
+    if (web && sideWindowImpl(uri.toString())) return true;
+    return await launchUrlImpl(
+      uri,
+      web ? LaunchMode.platformDefault : LaunchMode.inAppBrowserView,
+    );
+  } catch (_) {
+    return false;
   }
 }
 

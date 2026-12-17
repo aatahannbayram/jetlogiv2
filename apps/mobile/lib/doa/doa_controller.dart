@@ -34,6 +34,8 @@ class DoaController extends ChangeNotifier {
     visitOutcomes = DoaLive.visitOutcomes(config);
     visitResults = DoaLive.visitResults(config);
     visitReasons = DoaLive.visitReasons(config);
+    observationOptions = DoaLive.observationOptions(config);
+    dbys = DoaLive.dbysRegistration(config);
     unawaited(refresh());
   }
 
@@ -80,6 +82,15 @@ class DoaController extends ChangeNotifier {
 
   /// İşletme türleri: canlıda sunucu kataloğu, demoda sabit liste.
   List<DoaOption> businessTypes = doaDemoBusinessTypes;
+
+  /// Gözlem sorularının seçenekleri (`config.options`).
+  Map<String, List<DoaOption>> observationOptions = const {};
+
+  /// DBYS ön kaydı. Null ise düğme yok.
+  DoaDbysRegistration? dbys;
+
+  /// Sürmekte olan fotoğraf yüklemeleri (yol → sonuç). Arka yüz ön yüzü bekler.
+  final Map<String, Future<bool>> _inflight = {};
 
   bool get isLive => live != null;
   bool get uploading => _uploading > 0;
@@ -634,23 +645,61 @@ class DoaController extends ChangeNotifier {
   Future<void> _syncEvidence(DoaLive l, String id) async {
     try {
       final req = await l.api.requirements(id);
-      final current = draft;
-      if (current == null || current.remoteId != id) return;
-      final files = Map<DoaSlot, DoaAsset>.of(current.files);
-      for (final e in DoaApi.maps(req['evidence'])) {
-        final slot = doaSlotForCode('${e['code']}');
-        if (slot != null &&
-            ((e['count'] as num?) ?? 0) > 0 &&
-            !files.containsKey(slot)) {
-          files[slot] = DoaAsset(path: 'remote://${e['code']}');
-        }
-      }
-      draft = current.copyWith(
-        files: files,
-        dataVersion: (req['dataVersion'] as num?)?.toInt(),
-      );
-      notifyListeners();
+      applyRequirements(id, req);
     } catch (_) {}
+  }
+
+  /// `requirements` yanıtını taslağa işler: kimlik kaç fotoğraf, hangi
+  /// gözlem soruları zorunlu, sunucuda hangi belgeler var. Kural koda
+  /// yazılmaz; her başvuru kendi yanıtıyla çalışır.
+  @visibleForTesting
+  void applyRequirements(String id, Map<String, dynamic> req) {
+    final current = draft;
+    if (current == null || current.remoteId != id) return;
+    final files = Map<DoaSlot, DoaAsset>.of(current.files);
+    int? identityMin;
+    for (final e in DoaApi.maps(req['evidence'])) {
+      final code = '${e['code']}';
+      final count = (e['count'] as num?)?.toInt() ?? 0;
+      if (code == 'identityCard') {
+        if (e['required'] == true) {
+          identityMin = (e['minCount'] as num?)?.toInt() ?? 1;
+        }
+        // Her uzak dosya bir yüz: tek dosya yalnız ön yüzü doldurur.
+        if (count >= 1 && !files.containsKey(DoaSlot.idCombined)) {
+          files[DoaSlot.idCombined] = const DoaAsset(
+            path: 'remote://identityCard',
+          );
+        }
+        if (count >= 2 &&
+            (identityMin ?? 0) >= 2 &&
+            !files.containsKey(DoaSlot.idBack)) {
+          files[DoaSlot.idBack] = const DoaAsset(
+            path: 'remote://identityCard/2',
+          );
+        }
+        continue;
+      }
+      final slot = doaSlotForCode(code);
+      if (slot != null && count > 0 && !files.containsKey(slot)) {
+        files[slot] = DoaAsset(path: 'remote://$code');
+      }
+    }
+    final required = [
+      for (final f in DoaApi.maps(req['fields']))
+        if (f['required'] == true &&
+            doaObservationFields.contains('${f['code']}'))
+          '${f['code']}',
+    ];
+    draft = current.copyWith(
+      files: files,
+      dataVersion: (req['dataVersion'] as num?)?.toInt(),
+      identityMinCount: identityMin,
+      clearIdentityMinCount: identityMin == null,
+      requiredObservations: required,
+    );
+    unawaited(_repo.store.save(draft!));
+    notifyListeners();
   }
 
   void edit(DoaDraft next) {
@@ -660,6 +709,12 @@ class DoaController extends ChangeNotifier {
         _clearsField(fieldErrorCode!, before, next)) {
       fieldErrorCode = null;
       fieldErrorText = null;
+    }
+    // İşletme türü değişince zorunlu gözlemler yeniden okunur (kayıttan sonra).
+    if (before != null &&
+        before.businessTypeCode != next.businessTypeCode &&
+        next.requiredObservations.isNotEmpty) {
+      next = next.copyWith(requiredObservations: const []);
     }
     draft = next;
     notifyListeners();
@@ -688,9 +743,45 @@ class DoaController extends ChangeNotifier {
         (slot: x.slot ?? DoaSlot.extra, path: x.path),
     ];
     for (final item in added) {
-      unawaited(_upload(l, shipment, item, next));
+      if (item.slot == DoaSlot.idBack) {
+        unawaited(_uploadAfterFront(l, shipment, item, next));
+      } else {
+        unawaited(_track(item.path, _upload(l, shipment, item, next)));
+      }
     }
   }
+
+  Future<bool> _track(String path, Future<bool> upload) {
+    _inflight[path] = upload;
+    return upload.whenComplete(() => _inflight.remove(path));
+  }
+
+  /// Arka yüz ön yüzden sonra gider (sunucuda sıra yükleme sırasıdır).
+  /// Ön yüz yüklenemediyse arka yüz de bekler; Devam Et sırayla dener.
+  Future<void> _uploadAfterFront(
+    DoaLive l,
+    String shipment,
+    ({DoaSlot slot, String path}) item,
+    DoaDraft d,
+  ) async {
+    final front = d.files[DoaSlot.idCombined];
+    if (front != null && !front.isRemote) {
+      final pending = _inflight[front.path];
+      if (pending != null) await pending;
+      if (_failedUploads.any((f) => f.path == front.path)) {
+        if (!_failedUploads.any((f) => f.path == item.path)) {
+          _failedUploads.add(item);
+        }
+        notifyListeners();
+        return;
+      }
+    }
+    await _track(item.path, _upload(l, shipment, item, d));
+  }
+
+  /// Testte bekleyen yüklemeler.
+  @visibleForTesting
+  Future<void> get pendingUploads => Future.wait(_inflight.values.toList());
 
   Future<bool> _upload(
     DoaLive l,
@@ -766,6 +857,18 @@ class DoaController extends ChangeNotifier {
         fieldErrorCode = null;
         fieldErrorText = null;
         unawaited(_repo.store.save(draft!));
+        // Kayıttan sonra bu başvurunun kuralları okunur: kimlik kaç yüz,
+        // hangi gözlemler zorunlu. Okunamazsa akış durmaz.
+        final id = draft!.remoteId;
+        if (id != null) {
+          try {
+            applyRequirements(id, await l.api.requirements(id));
+          } catch (_) {}
+        }
+        if (step == 1 && !(draft?.observationsOk ?? true)) {
+          lastError = 'Bu işletme için gözlem sorularını da cevapla.';
+          return false;
+        }
       } else if (step >= 4 && step <= 6 && _failedUploads.isNotEmpty) {
         final shipment = current.shipmentId;
         if (shipment != null) {
@@ -838,7 +941,13 @@ class DoaController extends ChangeNotifier {
     missingFields = const [];
     notifyListeners();
     try {
-      final app = await l.submit(current);
+      final app = await l.submit(
+        current,
+        onRequirements: (req) {
+          final id = current.remoteId;
+          if (id != null) applyRequirements(id, req);
+        },
+      );
       await _repo.store.remove(current.clientId);
       _remote = [app, ..._remote.where((a) => a.id != app.id)];
       draft = null;
@@ -846,11 +955,15 @@ class DoaController extends ChangeNotifier {
       return app;
     } on DoaStepException catch (e) {
       _keepAttempt(current, e.draft);
-      missingFields = e.error.validationErrors;
+      missingFields = e.error.validationErrors.isNotEmpty
+          ? e.error.validationErrors
+          : [?e.error.fieldCode];
       _present(e.error);
       return null;
     } on DoaApiException catch (e) {
-      missingFields = e.validationErrors;
+      missingFields = e.validationErrors.isNotEmpty
+          ? e.validationErrors
+          : [?e.fieldCode];
       if (e.validationErrors.isNotEmpty &&
           (e.serverMessage == null || e.serverMessage!.trim().isEmpty)) {
         lastError =
@@ -940,7 +1053,10 @@ class DoaController extends ChangeNotifier {
       return;
     }
     final leaf = e.fieldCode == null ? null : doaFieldLeaf(e.fieldCode!);
-    if (leaf != null && doaFieldIsInput(leaf)) {
+    if (leaf != null &&
+        (doaFieldIsInput(leaf) ||
+            leaf == 'identityCard' ||
+            doaObservationFields.contains(leaf))) {
       fieldErrorCode = leaf;
       fieldErrorText = e.message;
     } else {
@@ -1114,6 +1230,12 @@ class DoaController extends ChangeNotifier {
       'phone' => a.mobile != b.mobile,
       'email' => a.email != b.email,
       'workPhone' => a.workPhone != b.workPhone,
+      'identityCard' =>
+        a.files[DoaSlot.idCombined] != b.files[DoaSlot.idCombined] ||
+            a.files[DoaSlot.idBack] != b.files[DoaSlot.idBack],
+      'employeeRange' ||
+      'tableRange' ||
+      'areaRange' => a.observations[leaf] != b.observations[leaf],
       _ => false,
     };
   }

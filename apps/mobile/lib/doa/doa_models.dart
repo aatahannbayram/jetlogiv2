@@ -11,6 +11,10 @@ enum DoaVisitKind { newRegistration, targetedFix }
 enum DoaSlot {
   taxPlate,
   idCombined,
+
+  /// Kimliğin arka yüzü. Yalnız sunucu `identityCard` için `minCount: 2`
+  /// derse görünür; ön yüzle aynı `requirementCode` ile ayrı yüklenir.
+  idBack,
   signatureCircular,
   tradeRegistry,
   activityCertificate,
@@ -167,9 +171,14 @@ class DoaDraft {
     Map<String, String>? evidenceKeys,
     Map<String, String>? evidenceFingerprints,
     Map<String, String>? evidenceCapturedAt,
+    this.identityMinCount,
+    Map<String, String>? observations,
+    List<String>? requiredObservations,
   }) : clientId = clientId ?? Vault.newUuid(),
        files = files ?? {},
        extras = extras ?? [],
+       observations = observations ?? const {},
+       requiredObservations = requiredObservations ?? const [],
        evidenceKeys = evidenceKeys ?? const {},
        evidenceFingerprints = evidenceFingerprints ?? const {},
        evidenceCapturedAt = evidenceCapturedAt ?? const {};
@@ -238,6 +247,42 @@ class DoaDraft {
   final Map<String, String> evidenceKeys;
   final Map<String, String> evidenceFingerprints;
   final Map<String, String> evidenceCapturedAt;
+
+  /// Sunucunun bu başvuru için istediği kimlik fotoğrafı sayısı
+  /// (`requirements.evidence[identityCard].minCount`). Bilinmiyorsa null:
+  /// eski tek yuva kalır. Firma tipine bakılarak değiştirilmez.
+  final int? identityMinCount;
+
+  /// Gözlem cevapları (`observations` PATCH gövdesi): alan kodu → seçenek kodu.
+  final Map<String, String> observations;
+
+  /// `requirements.fields` içinde zorunlu gelen gözlem alanları. Liste boşsa
+  /// soru sorulmaz.
+  final List<String> requiredObservations;
+
+  /// Kimlik ön ve arka yüz ayrı fotoğraf.
+  bool get identityTwoSided => (identityMinCount ?? 0) >= 2;
+
+  /// Bu başvuruda zorunlu evrak yuvaları. Kimlik sayısı sunucudan gelir.
+  List<DoaSlot> get requiredDocSlots {
+    final type = firmType;
+    if (type == null) return const [];
+    final base = requiredSlots(type);
+    if (!identityTwoSided) return base;
+    final out = <DoaSlot>[];
+    for (final s in base) {
+      out.add(s);
+      if (s == DoaSlot.idCombined) out.add(DoaSlot.idBack);
+    }
+    if (!out.contains(DoaSlot.idCombined)) {
+      out.addAll(const [DoaSlot.idCombined, DoaSlot.idBack]);
+    }
+    return out;
+  }
+
+  /// Zorunlu gözlem sorularının hepsi cevaplı.
+  bool get observationsOk =>
+      requiredObservations.every((c) => (observations[c] ?? '').isNotEmpty);
 
   static String visitFingerprintOf(DoaDraft d) {
     final point = switch (d.siteKind) {
@@ -375,6 +420,10 @@ class DoaDraft {
     Map<String, String>? evidenceKeys,
     Map<String, String>? evidenceFingerprints,
     Map<String, String>? evidenceCapturedAt,
+    int? identityMinCount,
+    bool clearIdentityMinCount = false,
+    Map<String, String>? observations,
+    List<String>? requiredObservations,
   }) {
     return DoaDraft(
       clientId: newClientId ? null : clientId,
@@ -434,6 +483,11 @@ class DoaDraft {
       evidenceCapturedAt: newClientId
           ? const {}
           : evidenceCapturedAt ?? this.evidenceCapturedAt,
+      identityMinCount: clearIdentityMinCount
+          ? null
+          : identityMinCount ?? this.identityMinCount,
+      observations: observations ?? this.observations,
+      requiredObservations: requiredObservations ?? this.requiredObservations,
     );
   }
 
@@ -458,7 +512,8 @@ class DoaDraft {
         legalName.length <= legalLimit &&
         taxIdOk &&
         siteKind != null &&
-        branchOk;
+        branchOk &&
+        observationsOk;
   }
 
   bool get addressOk =>
@@ -484,7 +539,7 @@ class DoaDraft {
 
   bool get documentsOk {
     if (firmType == null) return false;
-    return requiredSlots(firmType!).every(files.containsKey);
+    return requiredDocSlots.every(files.containsKey);
   }
 
   bool get ekbOk => files.containsKey(DoaSlot.ekB);
@@ -723,6 +778,7 @@ List<DoaSlot> optionalSlots(DoaFirmType type) => switch (type) {
 String slotLabel(DoaSlot slot) => switch (slot) {
   DoaSlot.taxPlate => 'Vergi levhası',
   DoaSlot.idCombined => 'Kimlik, ön ve arka (tek kare)',
+  DoaSlot.idBack => 'Kimlik arka yüzü',
   DoaSlot.signatureCircular => 'İmza sirküleri',
   DoaSlot.tradeRegistry => 'Ticaret sicil gazetesi',
   DoaSlot.activityCertificate => 'Faaliyet belgesi',
@@ -731,6 +787,35 @@ String slotLabel(DoaSlot slot) => switch (slot) {
   DoaSlot.storefrontSign => 'Tabela fotoğrafı',
   DoaSlot.storefrontEntrance => 'Giriş fotoğrafı',
   DoaSlot.extra => 'Ek evrak',
+};
+
+/// Ekrandaki evrak adı. Kimlik iki yüzse ön yuva "ön yüz" olur.
+String doaSlotTitle(DoaSlot slot, DoaDraft d) =>
+    slot == DoaSlot.idCombined && d.identityTwoSided
+    ? 'Kimlik ön yüzü'
+    : slotLabel(slot);
+
+/// Ekrandaki ipucu, kimlik iki yüzse ona göre.
+String doaSlotHint(DoaSlot slot, DoaDraft d) => !d.identityTwoSided
+    ? slotHint(slot)
+    : switch (slot) {
+        DoaSlot.idCombined => 'Önce ön yüz. Kırpılmadan ve okunaklı olsun.',
+        DoaSlot.idBack => 'Ön yüzden sonra ayrı fotoğraf olarak çek.',
+        _ => slotHint(slot),
+      };
+
+/// DBYS ön kaydı bağlantısı (`config.dbysRegistration`).
+typedef DoaDbysRegistration = ({String url, String openIn, List<String> steps});
+
+/// Gözlem alanları: `observations` gövdesine yazılır. Hangilerinin
+/// sorulacağını `requirements.fields`, seçenekleri `config.options` söyler.
+const doaObservationFields = ['employeeRange', 'tableRange', 'areaRange'];
+
+String doaObservationLabel(String code) => switch (code) {
+  'employeeRange' => 'Çalışan sayısı',
+  'tableRange' => 'Masa sayısı',
+  'areaRange' => 'İşletme alanı',
+  _ => code,
 };
 
 String slotHint(DoaSlot slot) => switch (slot) {

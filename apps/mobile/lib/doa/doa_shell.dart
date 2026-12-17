@@ -753,8 +753,11 @@ class DoaProfilePage extends ConsumerWidget {
             children: const [
               _Rule(
                 icon: LucideIcons.monitorCheck,
-                title: 'DBYS kaydını sen yapmazsın',
-                text: 'Kaydı müşteri hizmetleri açar. Senin işin eksiksiz başvuru.',
+                title: 'DBYS ilk ekranını yetkiliyle açarsın',
+                text:
+                    'Yetkilinin yanında ön kaydın ilk ekranını açarsın. '
+                    'Doğrulama kodu yetkilinin e-postasına gider, onay '
+                    'kutularını yetkili kendisi işaretler.',
               ),
               _Rule(
                 icon: LucideIcons.messageSquare,
