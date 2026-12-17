@@ -801,6 +801,27 @@ void main() {
       expect(find.byKey(const Key('doa-dbys-open')), findsOneWidget);
     });
 
+    testWidgets('özet: DBYS açıksa ilk ekranı yetkiliyle açarsın', (
+      tester,
+    ) async {
+      await _wizard(tester, _demo(_ready()), 7);
+      final on = find.byKey(const Key('doa-summary-dbys'));
+      await tester.ensureVisible(on);
+      expect(
+        find.descendant(
+          of: on,
+          matching: find.textContaining('ilk ekranını yetkiliyle açarsın'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('müşteri hizmetleri yapar'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await _wizard(tester, _demo(_ready(), config: _config(dbys: false)), 7);
+      expect(find.textContaining('müşteri hizmetleri yapar'), findsOneWidget);
+      expect(find.textContaining('ilk ekranını yetkiliyle'), findsNothing);
+    });
+
     testWidgets('sonraki adımlarda durur, önceki adımlarda yok', (
       tester,
     ) async {

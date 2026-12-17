@@ -251,7 +251,7 @@ class _DoaWizardScreenState extends ConsumerState<DoaWizardScreen> {
         ),
       ),
       6 => _EkbStep(draft: draft, onChanged: _edit),
-      _ => _SummaryStep(draft: draft, onJump: _go),
+      _ => _SummaryStep(draft: draft, onJump: _go, dbysOpen: ctrl.dbys != null),
     };
     final mail = draft.email.trim();
     final dbys = ctrl.dbys;
@@ -1920,10 +1920,17 @@ Future<String?> _askOverride(BuildContext context) {
 }
 
 class _SummaryStep extends StatelessWidget {
-  const _SummaryStep({required this.draft, required this.onJump});
+  const _SummaryStep({
+    required this.draft,
+    required this.onJump,
+    this.dbysOpen = false,
+  });
 
   final DoaDraft draft;
   final ValueChanged<int> onJump;
+
+  /// Sunucu DBYS ön kaydını açtıysa ilk ekranı kurye yetkiliyle açar.
+  final bool dbysOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -2076,9 +2083,12 @@ class _SummaryStep extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        const DoaCallout(
+        DoaCallout(
+          key: const Key('doa-summary-dbys'),
           icon: LucideIcons.info,
-          text: 'Göndermek üyelik onayı değildir. DBYS kaydını müşteri hizmetleri yapar; sonucu takip ekranından izlersin.',
+          text: dbysOpen
+              ? 'Göndermek üyelik onayı değildir. DBYS ön kaydının ilk ekranını yetkiliyle açarsın; doğrulama kodu yetkilinin e-postasına gider. Sonucu takip ekranından izlersin.'
+              : 'Göndermek üyelik onayı değildir. DBYS kaydını müşteri hizmetleri yapar; sonucu takip ekranından izlersin.',
         ),
       ],
     );
