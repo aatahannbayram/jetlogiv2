@@ -244,8 +244,16 @@ class DoaApi {
     ),
   );
 
-  Future<List<({int id, String name})>> _places(String path) => _run(() async {
-    final res = await dio.get<dynamic>(path);
+  /// Coğrafya listesi, DOA hizmet bölgesine göre süzülmüş. `product`:
+  /// HORECA türleri `DOA`, MİN türleri `DOA_MIN`.
+  Future<List<({int id, String name})>> _places(
+    String path, {
+    required String product,
+  }) => _run(() async {
+    final res = await dio.get<dynamic>(
+      path,
+      queryParameters: {'product': product},
+    );
     final body = res.data;
     final raw = body is Map ? body['data'] : null;
     final rows = raw is Map ? (raw['items'] ?? raw['data']) : raw;
@@ -256,14 +264,21 @@ class DoaApi {
     ]..sort((a, b) => a.name.compareTo(b.name));
   });
 
-  Future<List<({int id, String name})>> cities() =>
-      _places('/geography/cities');
+  Future<List<({int id, String name})>> cities({String product = 'DOA'}) =>
+      _places('/geography/cities', product: product);
 
-  Future<List<({int id, String name})>> districts(int cityId) =>
-      _places('/geography/cities/$cityId/districts');
+  Future<List<({int id, String name})>> districts(
+    int cityId, {
+    String product = 'DOA',
+  }) => _places('/geography/cities/$cityId/districts', product: product);
 
-  Future<List<({int id, String name})>> neighborhoods(int districtId) =>
-      _places('/geography/districts/$districtId/neighborhoods');
+  Future<List<({int id, String name})>> neighborhoods(
+    int districtId, {
+    String product = 'DOA',
+  }) => _places(
+    '/geography/districts/$districtId/neighborhoods',
+    product: product,
+  );
 
   /// Fotoğraf / belge: kurye kanıt ucu, `evidenceType=PHOTO` +
   /// `requirementCode`. "Sayfa Ekle" aynı kodla ayrı yüklenir.

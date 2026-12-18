@@ -186,6 +186,18 @@ class DoaLive {
       (code: '${row['code']}', label: '${row['label'] ?? row['code']}'),
   ];
 
+  /// İşletme türü kodu → kategori (`MIN` ya da `HORECA`). Yalnız il / ilçe /
+  /// mahalle listesini seçmek için; kuryeye gösterilmez. Kategorisi
+  /// gelmeyen tür listede yer almaz (HORECA gibi davranır).
+  static Map<String, String> businessTypeCategories(
+    Map<String, dynamic>? config,
+  ) => {
+    for (final row in DoaApi.maps(config?['businessTypes']))
+      if (row['code'] != null &&
+          (row['category'] == 'MIN' || row['category'] == 'HORECA'))
+        '${row['code']}': row['category'] as String,
+  };
+
   /// Gözlem soruları için seçenekler (`config.options.employeeRange` vb.).
   /// Liste koda yazılmaz. "Alınamadı" (`NOT_OBTAINED`) yalnız çalışan
   /// sayısında geçerli cevaptır; listede varsa orada kalır.

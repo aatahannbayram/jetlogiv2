@@ -247,6 +247,19 @@ class DoaHomePage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
         ],
+        if (ctrl.rejectedVisits.isNotEmpty) ...[
+          GestureDetector(
+            key: const Key('doa-rejected-visits'),
+            onTap: () => ref.read(doaProvider).dismissRejectedVisits(),
+            child: DoaCallout(
+              icon: LucideIcons.circleAlert,
+              tone: DgTone.bad,
+              title: '${ctrl.rejectedVisits.length} ziyaret gönderilemedi',
+              text: '${ctrl.rejectedVisits.join('\n')}\nKapatmak için dokun.',
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (ctrl.visitsMissingPhoto.isNotEmpty) ...[
           GestureDetector(
             key: const Key('doa-missing-photos'),

@@ -31,6 +31,7 @@ class DoaController extends ChangeNotifier {
   }) : _repo = repository ?? DoaRepository() {
     final types = DoaLive.businessTypes(config);
     if (types.isNotEmpty) businessTypes = types;
+    businessTypeCategories = DoaLive.businessTypeCategories(config);
     visitOutcomes = DoaLive.visitOutcomes(config);
     visitResults = DoaLive.visitResults(config);
     visitReasons = DoaLive.visitReasons(config);
@@ -82,6 +83,19 @@ class DoaController extends ChangeNotifier {
 
   /// İşletme türleri: canlıda sunucu kataloğu, demoda sabit liste.
   List<DoaOption> businessTypes = doaDemoBusinessTypes;
+
+  /// Tür kodu → `MIN` / `HORECA` (config). Yalnız coğrafya listesi için.
+  Map<String, String> businessTypeCategories = const {};
+
+  /// İl / ilçe / mahalle listesinin ürünü: MİN türlerinde `DOA_MIN`
+  /// (daha dar bölge), diğerlerinde `DOA`.
+  String geoProductFor(DoaDraft? d) =>
+      businessTypeCategories[d?.businessTypeCode] == 'MIN' ? 'DOA_MIN' : 'DOA';
+
+  String get geoProduct => geoProductFor(draft);
+
+  /// Tür MİN'e çevrilince süren ilçe denetimi. Test bunu bekler.
+  Future<void> pendingAreaCheck = Future<void>.value();
 
   /// Gözlem sorularının seçenekleri (`config.options`).
   Map<String, List<DoaOption>> observationOptions = const {};
@@ -245,6 +259,16 @@ class DoaController extends ChangeNotifier {
 
   bool _flushing = false;
 
+  /// Bekleyen ziyaretlerden sunucunun kalıcı olarak reddettikleri
+  /// (`DOA_MIN_OUT_OF_AREA`): sunucunun cümlesi, tabela adıyla. Ana sayfada
+  /// gösterilir; kurye kapatana kadar durur. Yeniden gönderilmez.
+  final List<String> rejectedVisits = [];
+
+  void dismissRejectedVisits() {
+    rejectedVisits.clear();
+    notifyListeners();
+  }
+
   /// Bekleyen ziyaretleri aynı anahtarla gönderir. Sunucu aynı anahtar +
   /// gövdeyi ilk yanıtla döndürdüğü için çift kayıt oluşmaz. Fotoğraflı
   /// kayıtta sıra: önce ziyaret, `visit.id` gelince fotoğraf.
@@ -300,6 +324,14 @@ class DoaController extends ChangeNotifier {
           await _repo.store.removePendingVisit(v.key);
         } on DoaApiException catch (e) {
           if (e.retryable) break; // Hâlâ bağlantı yok: sonra.
+          if (e.code == 'DOA_MIN_OUT_OF_AREA') {
+            // Kurye neden gitmediğini görsün; ziyaret yeniden gönderilmez.
+            final loc = v.body['location'];
+            final sign = loc is Map ? '${loc['signName'] ?? ''}'.trim() : '';
+            rejectedVisits.add(
+              sign.isEmpty ? e.message : '$sign: ${e.message}',
+            );
+          }
           // Kalıcı ret: tekrar denemek işe yaramaz. Ziyaret kaydedildiyse
           // fotoğraf geçmişte "Fotoğraf ekle" ile yeniden çekilir.
           await _repo.store.dropVisitPhoto(photo?['path'] as String?);
@@ -718,6 +750,12 @@ class DoaController extends ChangeNotifier {
     }
     draft = next;
     notifyListeners();
+    if (before != null &&
+        before.businessTypeCode != next.businessTypeCode &&
+        geoProductFor(next) == 'DOA_MIN' &&
+        geoProductFor(before) != 'DOA_MIN') {
+      pendingAreaCheck = _checkMinArea(next);
+    }
     _uploadNew(before, next);
     _scheduleLookup(next);
     _scheduleNearby(next);
@@ -1052,7 +1090,9 @@ class DoaController extends ChangeNotifier {
       fieldErrorText = e.message;
       return;
     }
-    final leaf = e.fieldCode == null ? null : doaFieldLeaf(e.fieldCode!);
+    var leaf = e.fieldCode == null ? null : doaFieldLeaf(e.fieldCode!);
+    // DOA_MIN_OUT_OF_AREA `businessType` der; alan türün altında gösterilir.
+    if (leaf == 'businessType') leaf = 'businessTypeCode';
     if (leaf != null &&
         (doaFieldIsInput(leaf) ||
             leaf == 'identityCard' ||
@@ -1240,13 +1280,39 @@ class DoaController extends ChangeNotifier {
     };
   }
 
-  /// Canlı adres seçimi.
+  /// Canlı adres seçimi. Liste seçili işletme türünün bölgesine göre gelir.
   Future<List<({int id, String name})>> cities() async =>
-      await live?.api.cities() ?? const [];
+      await live?.api.cities(product: geoProduct) ?? const [];
   Future<List<({int id, String name})>> districts(int cityId) async =>
-      await live?.api.districts(cityId) ?? const [];
+      await live?.api.districts(cityId, product: geoProduct) ?? const [];
   Future<List<({int id, String name})>> neighborhoods(int districtId) async =>
-      await live?.api.neighborhoods(districtId) ?? const [];
+      await live?.api.neighborhoods(districtId, product: geoProduct) ??
+      const [];
+
+  /// Tür MİN'e çevrildi: seçili ilçe MİN listesinde yoksa ilçe ve mahalle
+  /// boşaltılır. Liste okunamazsa dokunulmaz; kuralı sunucu yine uygular.
+  Future<void> _checkMinArea(DoaDraft d) async {
+    final l = live;
+    final city = d.cityId;
+    final district = d.districtId;
+    if (l == null || city == null || district == null) return;
+    List<({int id, String name})> rows;
+    try {
+      rows = await l.api.districts(city, product: 'DOA_MIN');
+    } catch (_) {
+      return;
+    }
+    if (rows.any((r) => r.id == district)) return;
+    final now = draft;
+    // Bu arada tür, ilçe ya da taslak değiştiyse eski sonuç uygulanmaz.
+    if (now == null ||
+        now.clientId != d.clientId ||
+        now.businessTypeCode != d.businessTypeCode ||
+        now.districtId != district) {
+      return;
+    }
+    edit(now.copyWith(district: '', neighborhood: '', clearDistrict: true));
+  }
 
   @override
   void dispose() {
